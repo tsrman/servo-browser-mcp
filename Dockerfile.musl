@@ -11,7 +11,8 @@ RUN apk add --no-cache \
     linux-headers mesa-dev vulkan-loader-dev xz-dev zlib-dev \
     brotli-static bzip2-static expat-static fontconfig-static freetype-static \
     libpng-static zlib-static \
-    gstreamer-dev gst-plugins-base-dev gst-plugins-good
+    gstreamer-dev gst-plugins-base-dev gst-plugins-good \
+    && ln -sf "$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-musl/lib/self-contained/libunwind.a" /usr/lib/libunwind.a
 
 COPY scripts/rustc-host-dynamic.sh /usr/local/bin/rustc-host-dynamic.sh
 RUN chmod +x /usr/local/bin/rustc-host-dynamic.sh
