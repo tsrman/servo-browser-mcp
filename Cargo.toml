@@ -31,7 +31,7 @@ schemars = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Default features in 0.9.0 turn on multiprocess and devtools. Kovax stays one process.
-servo = { version = "0.9.0", default-features = false, features = ["baked-in-resources", "clipboard", "js_jit", "aws-lc-rs", "harfrust"] }
+servo = { version = "0.9.0", default-features = false, features = ["baked-in-resources", "js_jit", "aws-lc-rs", "harfrust"] }
 toml = "0.8"
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "io-util", "io-std", "net", "signal"] }
@@ -48,7 +48,15 @@ url = "2"
 [target.'cfg(windows)'.dependencies.servo]
 version = "0.9.0"
 default-features = false
-features = ["baked-in-resources", "clipboard", "js_jit", "aws-lc-rs", "harfrust", "no-wgl"]
+features = ["baked-in-resources", "js_jit", "aws-lc-rs", "harfrust", "no-wgl"]
+
+# Linux musl: use WebRender's pure-CPU SWGL rasterizer instead of surfman/EGL
+# (static musl binaries cannot dlopen libwayland-client.so or libEGL.so).
+[target.'cfg(all(target_os = "linux", target_env = "musl"))'.dependencies]
+gleam = "0.15.1"
+glow = "0.17"
+surfman = "0.14"
+swgl = "0.70"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

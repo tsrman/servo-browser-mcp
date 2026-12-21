@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import subprocess
@@ -281,6 +282,26 @@ def check_single_agent(mcp: Mcp, base: str) -> None:
     local_http = mcp.call_tool("goto", {"url": f"{base}/health"})
     assert_tool_ok(local_http, f"goto {base}/health")
     print(f"ok: {base}/health is allowed")
+
+    shot = mcp.call_tool("screenshot", {})
+    if shot.get("isError"):
+        fail(f"screenshot returned an error: {tool_text(shot)}")
+    image_block = next(
+        (
+            block
+            for block in (shot.get("content") or [])
+            if isinstance(block, dict)
+            and block.get("type") == "image"
+            and block.get("mimeType") == "image/png"
+        ),
+        None,
+    )
+    if not image_block or not image_block.get("data"):
+        fail(f"screenshot did not return PNG image block: {shot}")
+    png_bytes = base64.b64decode(image_block["data"])
+    if not png_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        fail(f"screenshot payload is not a valid PNG ({len(png_bytes)} bytes)")
+    print(f"ok: screenshot returned valid PNG ({len(png_bytes)} bytes)")
 
     status = tool_json(mcp.call_tool("status", {}))
     if status.get("model") != "single-agent":

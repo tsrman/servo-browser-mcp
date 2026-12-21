@@ -10,9 +10,11 @@ use crate::error::{KovaxError, Result};
 use crate::policy::PolicyGuard;
 use async_trait::async_trait;
 use dpi::PhysicalSize;
+#[cfg(not(all(target_os = "linux", target_env = "musl")))]
+use servo::SoftwareRenderingContext;
 use servo::{
     EventLoopWaker, JSValue, LoadStatus, NavigationRequest, Opts, Preferences, RenderingContext,
-    Servo, ServoBuilder, SoftwareRenderingContext, WebView, WebViewBuilder, WebViewDelegate,
+    Servo, ServoBuilder, WebView, WebViewBuilder, WebViewDelegate,
 };
 use std::any::Any;
 use std::cell::{Cell, RefCell};
@@ -292,18 +294,146 @@ impl ServoBackend {
     }
 }
 
+#[cfg(all(target_os = "linux", target_env = "musl"))]
+struct SwglRenderingContext {
+    gl: Rc<super::swgl_gl::SwglGl>,
+    size: Cell<PhysicalSize<u32>>,
+}
+
+#[cfg(all(target_os = "linux", target_env = "musl"))]
+impl SwglRenderingContext {
+    fn new(size: PhysicalSize<u32>) -> std::result::Result<Self, String> {
+        if size.width == 0 || size.height == 0 {
+            return Err(format!(
+                "invalid SwglRenderingContext size: {}x{}",
+                size.width, size.height
+            ));
+        }
+        let gl = super::swgl_gl::SwglGl::create();
+        gl.make_current();
+        gl.init_default_framebuffer(
+            0,
+            0,
+            size.width as i32,
+            size.height as i32,
+            0,
+            std::ptr::null_mut(),
+        );
+        Ok(Self {
+            gl: Rc::new(gl),
+            size: Cell::new(size),
+        })
+    }
+}
+
+#[cfg(all(target_os = "linux", target_env = "musl"))]
+impl RenderingContext for SwglRenderingContext {
+    fn prepare_for_rendering(&self) {
+        gleam::gl::Gl::bind_framebuffer(&*self.gl, gleam::gl::FRAMEBUFFER, 0);
+    }
+
+    fn read_to_image(&self, source_rectangle: servo::DeviceIntRect) -> Option<servo::RgbaImage> {
+        if source_rectangle.width() <= 0 || source_rectangle.height() <= 0 {
+            return None;
+        }
+        self.gl.make_current();
+        self.gl.resolve_framebuffer(0);
+        gleam::gl::Gl::bind_framebuffer(&*self.gl, gleam::gl::FRAMEBUFFER, 0);
+        gleam::gl::Gl::bind_vertex_array(&*self.gl, 0);
+        let mut pixels = gleam::gl::Gl::read_pixels(
+            &*self.gl,
+            source_rectangle.min.x,
+            source_rectangle.min.y,
+            source_rectangle.width(),
+            source_rectangle.height(),
+            gleam::gl::RGBA,
+            gleam::gl::UNSIGNED_BYTE,
+        );
+        let gl_error = gleam::gl::Gl::get_error(&*self.gl);
+        if gl_error != gleam::gl::NO_ERROR {
+            tracing::warn!("SWGL error code 0x{gl_error:x} set after read_pixels");
+        }
+        let rect = source_rectangle.to_usize();
+        let stride = rect.width() * 4;
+        let height = rect.height();
+        for y in 0..height / 2 {
+            let (top, bottom) = pixels.split_at_mut((height - y - 1) * stride);
+            top[y * stride..(y + 1) * stride].swap_with_slice(&mut bottom[..stride]);
+        }
+        servo::RgbaImage::from_raw(rect.width() as u32, height as u32, pixels)
+    }
+
+    fn size(&self) -> PhysicalSize<u32> {
+        self.size.get()
+    }
+
+    fn resize(&self, size: PhysicalSize<u32>) {
+        assert!(
+            size.width > 0 && size.height > 0,
+            "Dimensions must be at least 1x1, got {size:?}",
+        );
+        if self.size.get() == size {
+            return;
+        }
+        self.size.set(size);
+        self.gl.make_current();
+        self.gl.init_default_framebuffer(
+            0,
+            0,
+            size.width as i32,
+            size.height as i32,
+            0,
+            std::ptr::null_mut(),
+        );
+    }
+
+    fn present(&self) {
+        self.gl.make_current();
+        self.gl.resolve_framebuffer(0);
+    }
+
+    fn make_current(&self) -> std::result::Result<(), surfman::Error> {
+        self.gl.make_current();
+        Ok(())
+    }
+
+    fn gleam_gl_api(&self) -> Rc<dyn gleam::gl::Gl> {
+        self.gl.clone()
+    }
+
+    fn glow_gl_api(&self) -> Arc<glow::Context> {
+        unreachable!("SwglRenderingContext uses gleam_gl_api only")
+    }
+}
+
+#[cfg(all(target_os = "linux", target_env = "musl"))]
+fn create_rendering_context(
+    size: PhysicalSize<u32>,
+) -> std::result::Result<Rc<dyn RenderingContext>, String> {
+    SwglRenderingContext::new(size).map(|c| Rc::new(c) as Rc<dyn RenderingContext>)
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "musl")))]
+fn create_rendering_context(
+    size: PhysicalSize<u32>,
+) -> std::result::Result<Rc<dyn RenderingContext>, String> {
+    SoftwareRenderingContext::new(size)
+        .map(|c| Rc::new(c) as Rc<dyn RenderingContext>)
+        .map_err(|e| format!("{e:?}"))
+}
+
 fn servo_thread(
     mut rx: mpsc::UnboundedReceiver<Cmd>,
     wake: Arc<WakeFlag>,
     certificate_path: Option<String>,
 ) {
     let size = PhysicalSize::new(1280, 720);
-    let ctx: Rc<dyn RenderingContext> = match SoftwareRenderingContext::new(size) {
-        Ok(c) => Rc::new(c),
+    let ctx: Rc<dyn RenderingContext> = match create_rendering_context(size) {
+        Ok(c) => c,
         Err(e) => {
-            tracing::error!("SoftwareRenderingContext failed: {e:?}");
+            tracing::error!("RenderingContext failed: {e}");
             while let Some(cmd) = rx.blocking_recv() {
-                reject_cmd(cmd, "SoftwareRenderingContext failed");
+                reject_cmd(cmd, "RenderingContext failed");
             }
             return;
         }

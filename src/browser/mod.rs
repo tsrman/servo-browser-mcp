@@ -1,6 +1,8 @@
 //! Browser backend abstraction — agents use Servo through this trait.
 
 mod servo;
+#[cfg(all(target_os = "linux", target_env = "musl"))]
+mod swgl_gl;
 
 pub use servo::ServoBackend;
 
