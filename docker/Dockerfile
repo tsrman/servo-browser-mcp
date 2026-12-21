@@ -1,5 +1,5 @@
 # Runtime image packed from a pre-built Linux x86_64 Release binary.
-# Build context must contain `./servo-mcp` (see .github/workflows/docker-hub.yml).
+# Build context must contain `./servo-mcp`.
 FROM debian:bookworm-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
