@@ -9,7 +9,7 @@
 set -euo pipefail
 
 REPO="${KOVAX_REPO:-MrKamura/kovax-browser-mcp}"
-INSTALL_DIR="${KOVAX_INSTALL_DIR:-${HOME}/.local/kovax-mcp}"
+INSTALL_DIR="${KOVAX_INSTALL_DIR:-${HOME}/.local/servo-mcp}"
 VERSION="${1:-${KOVAX_VERSION:-latest}}"
 
 log() { printf '%s\n' "$*" >&2; }
@@ -26,7 +26,17 @@ esac
 
 arch="$(uname -m)"
 case "$platform:$arch" in
-  linux:x86_64|linux:amd64) asset_os=linux-x86_64 ;;
+  linux:x86_64|linux:amd64)
+    if [[ "${KOVAX_LIBC:-}" == "musl" ]]; then
+      asset_os=linux-x86_64-musl
+    elif [[ "${KOVAX_LIBC:-}" == "gnu" ]]; then
+      asset_os=linux-x86_64
+    elif (ldd --version 2>&1 || true) | grep -qi musl; then
+      asset_os=linux-x86_64-musl
+    else
+      asset_os=linux-x86_64
+    fi
+    ;;
   macos:arm64|macos:aarch64) asset_os=macos-aarch64 ;;
   windows:x86_64|windows:amd64) asset_os=windows-x86_64 ;;
   linux:*) die "Linux builds are x86_64 only (this machine is ${arch})" ;;
@@ -72,10 +82,10 @@ verify() {
 }
 
 mkdir -p "$INSTALL_DIR"
-command_path="${INSTALL_DIR}/kovax-mcp"
+command_path="${INSTALL_DIR}/servo-mcp"
 
 if [[ "$platform" == "windows" ]]; then
-  zipname="kovax-mcp-${ver}-${asset_os}.zip"
+  zipname="servo-mcp-${ver}-${asset_os}.zip"
   fetch "$zipname"
   if command -v unzip >/dev/null 2>&1; then
     unzip -qo "${tmp}/${zipname}" -d "$tmp"
@@ -86,21 +96,21 @@ if [[ "$platform" == "windows" ]]; then
   else
     die "unzip or python3 is required to unpack the Windows release"
   fi
-  exe="kovax-mcp-${ver}-${asset_os}.exe"
+  exe="servo-mcp-${ver}-${asset_os}.exe"
   verify "${tmp}/${exe}" "${tmp}/${exe}.sha256"
-  cp -f "${tmp}/${exe}" "${INSTALL_DIR}/kovax-mcp.exe"
+  cp -f "${tmp}/${exe}" "${INSTALL_DIR}/servo-mcp.exe"
   cp -f "${tmp}/libEGL.dll" "${tmp}/libGLESv2.dll" "$INSTALL_DIR/"
-  command_path="${INSTALL_DIR}/kovax-mcp.exe"
+  command_path="${INSTALL_DIR}/servo-mcp.exe"
   if command -v cygpath >/dev/null 2>&1; then
     command_path="$(cygpath -m "$command_path")"
   fi
 else
-  bin="kovax-mcp-${ver}-${asset_os}"
+  bin="servo-mcp-${ver}-${asset_os}"
   fetch "$bin"
   fetch "${bin}.sha256"
   verify "${tmp}/${bin}" "${tmp}/${bin}.sha256"
-  cp -f "${tmp}/${bin}" "${INSTALL_DIR}/kovax-mcp"
-  chmod 755 "${INSTALL_DIR}/kovax-mcp"
+  cp -f "${tmp}/${bin}" "${INSTALL_DIR}/servo-mcp"
+  chmod 755 "${INSTALL_DIR}/servo-mcp"
 fi
 
 # JSON string escape for the command path.

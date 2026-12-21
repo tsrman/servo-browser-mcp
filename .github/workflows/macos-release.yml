@@ -15,7 +15,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  BIN_NAME: kovax-mcp
+  BIN_NAME: servo-mcp
 
 jobs:
   macos:
@@ -46,7 +46,7 @@ jobs:
           ver="${ver#v}"
           mkdir -p dist
           cargo build --release
-          cp target/release/kovax-mcp "dist/${BIN_NAME}-${ver}-macos-aarch64"
+          cp target/release/servo-mcp "dist/${BIN_NAME}-${ver}-macos-aarch64"
           chmod +x "dist/${BIN_NAME}-${ver}-macos-aarch64"
           (cd dist && shasum -a 256 "${BIN_NAME}-${ver}-macos-aarch64" > "${BIN_NAME}-${ver}-macos-aarch64.sha256")
 

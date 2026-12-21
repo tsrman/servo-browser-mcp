@@ -7,7 +7,7 @@
 $ErrorActionPreference = "Stop"
 
 $Repo = if ($env:KOVAX_REPO) { $env:KOVAX_REPO } else { "MrKamura/kovax-browser-mcp" }
-$InstallDir = if ($env:KOVAX_INSTALL_DIR) { $env:KOVAX_INSTALL_DIR } else { Join-Path $HOME ".local\kovax-mcp" }
+$InstallDir = if ($env:KOVAX_INSTALL_DIR) { $env:KOVAX_INSTALL_DIR } else { Join-Path $HOME ".local\servo-mcp" }
 $Version = if ($env:KOVAX_VERSION) { $env:KOVAX_VERSION } else { "latest" }
 
 if ($env:PROCESSOR_ARCHITECTURE -ne "AMD64") {
@@ -37,13 +37,13 @@ $tmp = Join-Path $env:TEMP ("kovax-install-" + [guid]::NewGuid().ToString("n"))
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 
 try {
-    $zipName = "kovax-mcp-$ver-windows-x86_64.zip"
+    $zipName = "servo-mcp-$ver-windows-x86_64.zip"
     $zipPath = Join-Path $tmp $zipName
     Write-Host "Downloading $zipName"
     Invoke-WebRequest -Uri "https://github.com/$Repo/releases/download/$tag/$zipName" -OutFile $zipPath
     Expand-Archive -Path $zipPath -DestinationPath $tmp -Force
 
-    $exeName = "kovax-mcp-$ver-windows-x86_64.exe"
+    $exeName = "servo-mcp-$ver-windows-x86_64.exe"
     $exePath = Join-Path $tmp $exeName
     $sumPath = Join-Path $tmp "$exeName.sha256"
     $expected = (Get-Content -Raw $sumPath).Split(" ", [System.StringSplitOptions]::RemoveEmptyEntries)[0].ToLowerInvariant()
@@ -52,7 +52,7 @@ try {
     if ($actual -ne $expected) { throw "SHA-256 mismatch for $exeName" }
     Write-Host "Verified SHA-256"
 
-    Copy-Item $exePath (Join-Path $InstallDir "kovax-mcp.exe") -Force
+    Copy-Item $exePath (Join-Path $InstallDir "servo-mcp.exe") -Force
     foreach ($dll in @("libEGL.dll", "libGLESv2.dll")) {
         Copy-Item (Join-Path $tmp $dll) (Join-Path $InstallDir $dll) -Force
     }
@@ -61,7 +61,7 @@ finally {
     Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-$command = (Join-Path $InstallDir "kovax-mcp.exe") -replace '\\', '/'
+$command = (Join-Path $InstallDir "servo-mcp.exe") -replace '\\', '/'
 $json = @"
 {
   "mcpServers": {

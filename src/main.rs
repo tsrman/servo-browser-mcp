@@ -24,7 +24,7 @@ async fn main() -> Result<()> {
         .with_ansi(false)
         .init();
 
-    tracing::info!("starting kovax-mcp {}", env!("CARGO_PKG_VERSION"));
+    tracing::info!("starting servo-mcp {}", env!("CARGO_PKG_VERSION"));
 
     // Load config: KOVAX_CONFIG env → config/default.toml → built-in defaults.
     let config = AppConfig::load();
@@ -90,11 +90,21 @@ async fn main() -> Result<()> {
         tracing::info!("loaded {} custom extractors", extractor_defs.len());
     }
 
+    let certificate_path = config.resolve_certificate_path();
+    if let Some(ref path) = certificate_path {
+        tracing::info!("extra CA certificate bundle: {path}");
+    } else {
+        tracing::info!("TLS verification: system root CA certificates");
+    }
+
     let policy_for_backend =
         std::sync::Arc::new(kovax_mcp::policy::PolicyGuard::new(policy.clone()));
 
     tracing::info!("using Servo backend (single-agent, shared cookie jar)");
-    let backend: Arc<dyn BrowserBackend> = Arc::new(ServoBackend::new(policy_for_backend)?);
+    let backend: Arc<dyn BrowserBackend> = Arc::new(ServoBackend::with_certificate_path(
+        policy_for_backend,
+        certificate_path,
+    )?);
 
     let server = KovaxServer::with_backend(KovaxServerDeps {
         policy,

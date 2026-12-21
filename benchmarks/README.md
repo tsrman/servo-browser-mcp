@@ -75,12 +75,12 @@ Same URL, measured goto + observation + process-tree RSS:
 
 ```bash
 # Kovax only (always)
-python benchmarks/servo_vs_chrome.py --binary path/to/kovax-mcp --url https://example.com --runs 5
+python benchmarks/servo_vs_chrome.py --binary path/to/servo-mcp --url https://example.com --runs 5
 
 # + Chrome leg (optional)
 pip install playwright
 playwright install chromium
-python benchmarks/servo_vs_chrome.py --binary path/to/kovax-mcp --url https://example.com --runs 5
+python benchmarks/servo_vs_chrome.py --binary path/to/servo-mcp --url https://example.com --runs 5
 ```
 
 Chrome is Playwright Chromium (Kovax no longer embeds CDP). Results: `benchmarks/servo_vs_chrome_results.json`.
@@ -98,7 +98,7 @@ Chrome is Playwright Chromium (Kovax no longer embeds CDP). Results: `benchmarks
 
 To benchmark against real web pages instead of simulated data:
 
-1. Start Kovax with Servo: `KOVAX_BACKEND=servo kovax-mcp`
+1. Start Kovax with Servo: `KOVAX_BACKEND=servo servo-mcp`
 2. Navigate to a page: `goto(url="https://example.com")`
 3. Get snapshot: `snapshot` → measure chars
 4. Get screenshot: `screenshot` → measure base64 size

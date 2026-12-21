@@ -2,10 +2,12 @@
 # For local Vite / loopback see examples/local-dev.toml
 
 [policy]
-# Empty allowlist = all https hosts permitted (still blocks private/loopback by default)
+# Empty allowlist = public https hosts + local/private LAN http/https permitted
+# (link-local/metadata such as 169.254.0.0/16 and fe80::/10 remain blocked)
 allow_hosts = []
 block_private_networks = true
 allow_http = false
+allow_local_http = true
 allow_file = false
 allow_evaluate_js = false
 max_tabs_per_session = 8
@@ -47,6 +49,12 @@ allow_domains = []
 dir = ""
 # Optional single-agent profile label (KOVAX_COOKIE_PROFILE)
 profile = ""
+
+[tls]
+# System root CA certificates are always used by default via rustls-platform-verifier.
+# On Linux, SSL_CERT_FILE / SSL_CERT_DIR are respected automatically.
+# Optional path to an extra PEM CA bundle loaded alongside system roots (KOVAX_CERTIFICATE_PATH).
+certificate_path = ""
 
 [[extractor]]
 # Custom extractors — define your own JS scripts to run on pages.

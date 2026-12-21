@@ -21,13 +21,13 @@ curl -fsSL https://raw.githubusercontent.com/MrKamura/kovax-browser-mcp/master/s
 irm https://raw.githubusercontent.com/MrKamura/kovax-browser-mcp/master/scripts/install.ps1 | iex
 ```
 
-The command downloads the latest Release for this machine, checks the published SHA-256, and installs to `~/.local/kovax-mcp/`. It prints JSON for Cursor or Claude Desktop. Paste that into `.cursor/mcp.json` or the client's MCP settings, then restart. A copy is also written to `~/.local/kovax-mcp/mcp.json`.
+The command downloads the latest Release for this machine, checks the published SHA-256, and installs to `~/.local/servo-mcp/`. It prints JSON for Cursor or Claude Desktop. Paste that into `.cursor/mcp.json` or the client's MCP settings, then restart. A copy is also written to `~/.local/servo-mcp/mcp.json`.
 
 ```json
 {
   "mcpServers": {
     "kovax": {
-      "command": "/home/YOU/.local/kovax-mcp/kovax-mcp",
+      "command": "/home/YOU/.local/servo-mcp/servo-mcp",
       "env": {
         "KOVAX_BACKEND": "servo",
         "RUST_LOG": "info"
@@ -37,7 +37,7 @@ The command downloads the latest Release for this machine, checks the published 
 }
 ```
 
-On Windows the command is `kovax-mcp.exe`, and `libEGL.dll` plus `libGLESv2.dll` sit next to it. After the client restarts, `goto`, `snapshot`, `click`, and `fill` show up in the agent chat. Rendering is offscreen; use `screenshot` for a PNG.
+On Windows the command is `servo-mcp.exe`, and `libEGL.dll` plus `libGLESv2.dll` sit next to it. After the client restarts, `goto`, `snapshot`, `click`, and `fill` show up in the agent chat. Rendering is offscreen; use `screenshot` for a PNG.
 
 The commands cover Linux x86_64, macOS Apple silicon, and Windows x86_64. The printed JSON is the `mcpServers` block for Cursor and Claude Desktop. Linux on ARM, Intel Macs, and Windows on ARM have no published binary. Zed does not read `mcpServers`. Which command to run, and how other clients use the same binary: [`docs/running.md`](docs/running.md).
 
@@ -205,6 +205,10 @@ profile = "default"   # single-agent profile label
 | `KOVAX_BIND` | `127.0.0.1` | HTTP transport bind address (loopback by default) |
 | `KOVAX_HTTP_TOKEN` | — | Bearer token for HTTP auth (required for non-loopback bind) |
 | `KOVAX_CONFIG` | — | Path to config file |
+| `KOVAX_ALLOW_LOCAL_HTTP` | `true` | Allow `http://` (and `https://`) for local/private LAN and `127.0.0.0/8` |
+| `KOVAX_ALLOW_HTTP` | `false` | Allow `http://` for public hosts |
+| `KOVAX_BLOCK_PRIVATE_NETWORKS` | `true` | Block link-local/metadata/reserved ranges (and private/loopback when `allow_local_http = false`) |
+| `KOVAX_CERTIFICATE_PATH` | — | Optional extra PEM CA bundle loaded alongside system root CAs |
 | `KOVAX_AUDIT_LOG` | — | Audit log file path |
 | `KOVAX_COOKIES_DIR` | — | Cookie persistence directory |
 | `KOVAX_COOKIE_PROFILE` | — | Single-agent cookie profile label |
@@ -222,7 +226,7 @@ For audit path, cookie dir/profile, transport, and most other switches, put them
 {
   "mcpServers": {
     "kovax": {
-      "command": "/home/YOU/.local/kovax-mcp/kovax-mcp",
+      "command": "/home/YOU/.local/servo-mcp/servo-mcp",
       "env": {
         "KOVAX_AUDIT_LOG": "/var/log/kovax-audit.log",
         "KOVAX_COOKIES_DIR": "/var/lib/kovax/cookies",
@@ -249,7 +253,7 @@ curl -fsSL -o /etc/kovax/kovax.toml \
 {
   "mcpServers": {
     "kovax": {
-      "command": "/home/YOU/.local/kovax-mcp/kovax-mcp",
+      "command": "/home/YOU/.local/servo-mcp/servo-mcp",
       "env": {
         "KOVAX_CONFIG": "/etc/kovax/kovax.toml"
       }
@@ -270,13 +274,15 @@ Cursor usually does not start the process in this repository, so without `KOVAX_
 
 On before you edit a config file:
 
-- HTTPS only (`allow_http = false`)
-- Private, loopback, and link-local hosts blocked, including after DNS. A failed lookup is a denial.
+- Public hosts are HTTPS only (`allow_http = false`)
+- Local/private LAN and loopback addresses (`localhost`, `*.localhost`, `*.local`, `127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`) are allowed over HTTP and HTTPS (`allow_local_http = true`)
+- Link-local, metadata, unspecified, broadcast, and CGNAT hosts (`169.254.0.0/16`, `fe80::/10`, `0.0.0.0/8`, `::`, `255.255.255.255`, `100.64.0.0/10`) remain blocked (`block_private_networks = true`), including after DNS. A failed lookup is a denial.
 - `file://` blocked
 - `evaluate_js` off. A custom extractor cannot skip that gate by reusing a built-in name.
 - Navigation timeout: 30s
 - Tab caps from the config defaults
 - One Servo cookie jar per process
+- TLS verifies against the system-installed root CA store (`network_use_webpki_roots = false`; Linux respects `SSL_CERT_FILE` / `SSL_CERT_DIR`, requires `ca-certificates`). Optional extra PEM bundle: `KOVAX_CERTIFICATE_PATH` or `[tls] certificate_path`.
 
 Host allowlists, audit, rate limits, content blocking, and cookie persistence stay off until configured.
 
@@ -285,7 +291,7 @@ Host allowlists, audit, rate limits, content blocking, and cookie persistence st
 See [`docs/architecture.md`](docs/architecture.md), [`docs/deployment.md`](docs/deployment.md), and [`docs/servo-implementation.md`](docs/servo-implementation.md).
 
 ```
-Agent ──MCP──► kovax-mcp ──► PolicyGuard ──► ServoBackend
+Agent ──MCP──► servo-mcp ──► PolicyGuard ──► ServoBackend
                  │
             RateLimiter
             AuditLog

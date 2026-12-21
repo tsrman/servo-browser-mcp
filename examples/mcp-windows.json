@@ -1,7 +1,7 @@
 {
   "mcpServers": {
     "kovax": {
-      "command": "C:/Users/YOU/.local/kovax-mcp/kovax-mcp.exe",
+      "command": "C:/Users/YOU/.local/servo-mcp/servo-mcp.exe",
       "env": {
         "KOVAX_BACKEND": "servo",
         "RUST_LOG": "info"

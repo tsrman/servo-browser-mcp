@@ -1,5 +1,5 @@
 # Runtime image packed from a pre-built Linux x86_64 Release binary.
-# Build context must contain `./kovax-mcp` (see .github/workflows/docker-hub.yml).
+# Build context must contain `./servo-mcp` (see .github/workflows/docker-hub.yml).
 FROM debian:bookworm-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -7,8 +7,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libegl1 libgl1 libxkbcommon0 libx11-6 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY kovax-mcp /usr/local/bin/kovax-mcp
-RUN chmod +x /usr/local/bin/kovax-mcp
+COPY servo-mcp /usr/local/bin/servo-mcp
+RUN chmod +x /usr/local/bin/servo-mcp
 
 ENV KOVAX_BACKEND=servo \
     KOVAX_TRANSPORT=http \
@@ -17,4 +17,4 @@ ENV KOVAX_BACKEND=servo \
     LIBGL_ALWAYS_SOFTWARE=1
 
 EXPOSE 3000
-ENTRYPOINT ["kovax-mcp"]
+ENTRYPOINT ["servo-mcp"]

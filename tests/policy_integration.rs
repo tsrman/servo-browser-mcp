@@ -15,9 +15,10 @@ fn https_public_allowed() {
 }
 
 #[test]
-fn http_blocked_by_default() {
+fn public_http_blocked_by_default() {
     let guard = PolicyGuard::new(PolicyConfig::default());
     assert!(guard.check_navigation("http://example.com").is_err());
+    assert!(guard.check_navigation("http://8.8.8.8/").is_err());
 }
 
 #[test]
@@ -47,17 +48,57 @@ fn other_schemes_blocked() {
 }
 
 #[test]
-fn localhost_blocked() {
+fn local_and_private_http_allowed_by_default() {
     let guard = PolicyGuard::new(PolicyConfig::default());
-    assert!(guard.check_navigation("https://localhost").is_err());
-    assert!(guard.check_navigation("https://sub.localhost").is_err());
-    assert!(guard.check_navigation("https://127.0.0.1").is_err());
-    assert!(guard.check_navigation("https://0.0.0.0").is_err());
+    for url in [
+        "http://127.0.0.1/",
+        "http://127.0.0.1:8080/api",
+        "http://127.1.2.3:3000/",
+        "https://127.0.0.1/",
+        "http://localhost/",
+        "http://localhost:5173/",
+        "https://localhost/",
+        "http://sub.localhost/",
+        "http://app.local:8080/",
+        "http://[::1]:8080/",
+        "http://10.0.0.1/",
+        "http://172.16.0.1/",
+        "http://172.31.255.254/",
+        "http://192.168.1.1/",
+        "http://[fd00::1]/",
+    ] {
+        assert!(guard.check_navigation(url).is_ok(), "should allow {url}");
+    }
 }
 
 #[test]
-fn private_networks_blocked() {
+fn link_local_metadata_and_reserved_blocked_by_default() {
     let guard = PolicyGuard::new(PolicyConfig::default());
+    for url in [
+        "http://169.254.169.254/",
+        "https://169.254.1.1/",
+        "http://[::ffff:169.254.169.254]/",
+        "http://0.0.0.0/",
+        "https://0.0.0.0/",
+        "http://[fe80::1]/",
+        "http://100.64.0.1/",
+    ] {
+        assert!(guard.check_navigation(url).is_err(), "should block {url}");
+    }
+}
+
+#[test]
+fn localhost_and_private_networks_blocked_in_strict_mode() {
+    let cfg = PolicyConfig {
+        allow_local_http: false,
+        ..Default::default()
+    };
+    let guard = PolicyGuard::new(cfg);
+    assert!(guard.check_navigation("https://localhost").is_err());
+    assert!(guard.check_navigation("https://sub.localhost").is_err());
+    assert!(guard.check_navigation("https://127.0.0.1").is_err());
+    assert!(guard.check_navigation("http://127.0.0.1").is_err());
+    assert!(guard.check_navigation("https://0.0.0.0").is_err());
     assert!(guard.check_navigation("https://10.0.0.1").is_err());
     assert!(guard.check_navigation("https://172.16.0.1").is_err());
     assert!(guard.check_navigation("https://192.168.1.1").is_err());
@@ -73,6 +114,7 @@ fn private_networks_allowed_when_disabled() {
     let guard = PolicyGuard::new(cfg);
     assert!(guard.check_navigation("https://192.168.1.1").is_ok());
     assert!(guard.check_navigation("https://10.0.0.1").is_ok());
+    assert!(guard.check_navigation("https://169.254.1.1").is_ok());
 }
 
 #[test]
@@ -85,6 +127,7 @@ fn allowlist_exact_match() {
     assert!(guard.check_navigation("https://example.com").is_ok());
     assert!(guard.check_navigation("https://sub.example.com").is_err());
     assert!(guard.check_navigation("https://evil.com").is_err());
+    assert!(guard.check_navigation("http://127.0.0.1").is_err());
 }
 
 #[test]

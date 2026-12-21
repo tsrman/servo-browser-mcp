@@ -11,7 +11,7 @@ keywords = ["mcp", "browser", "agent", "ai", "automation"]
 categories = ["command-line-utilities", "web-programming"]
 
 [[bin]]
-name = "kovax-mcp"
+name = "servo-mcp"
 path = "src/main.rs"
 
 [[example]]

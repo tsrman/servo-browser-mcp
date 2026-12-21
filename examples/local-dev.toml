@@ -1,12 +1,13 @@
 # Permissive policy for local Vite / loopback testing.
 # DO NOT use with untrusted agents on the open web.
 #
-#   KOVAX_CONFIG=/path/to/local-dev.toml kovax-mcp
+#   KOVAX_CONFIG=/path/to/local-dev.toml servo-mcp
 
 [policy]
 allow_hosts = []
 block_private_networks = false
 allow_http = true
+allow_local_http = true
 allow_file = false
 allow_evaluate_js = false
 max_tabs_per_session = 8

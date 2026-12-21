@@ -15,7 +15,7 @@ on:
 
 env:
   IMAGE: mrkamura/kovax-mcp
-  BIN_NAME: kovax-mcp
+  BIN_NAME: servo-mcp
 
 jobs:
   push:
@@ -54,8 +54,8 @@ jobs:
             --pattern "${asset}.sha256" \
             --dir docker/context
           (cd docker/context && sha256sum -c "${asset}.sha256")
-          mv "docker/context/${asset}" docker/context/kovax-mcp
-          chmod +x docker/context/kovax-mcp
+          mv "docker/context/${asset}" docker/context/servo-mcp
+          chmod +x docker/context/servo-mcp
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3

@@ -1,16 +1,27 @@
-# Tag-triggered GitHub Release (Linux + Windows + macOS).
+# Tag-triggered GitHub Release (Linux x86_64 musl).
 # Prefer these assets for end users — not Actions artifact CDN links (Chrome SB).
-# Optional Windows Authenticode via Azure Artifact Signing when enabled.
 name: Release
 
 on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version label for manual test build (without v)"
+        required: false
+        default: "test"
+        type: string
+      publish_release:
+        description: "Create a draft prerelease on GitHub"
+        required: false
+        default: false
+        type: boolean
 
 env:
   CARGO_TERM_COLOR: always
-  BIN_NAME: kovax-mcp
+  BIN_NAME: servo-mcp
   LIBGL_ALWAYS_SOFTWARE: "1"
 
 permissions:
@@ -19,256 +30,88 @@ permissions:
   attestations: write
 
 jobs:
-  build-linux:
-    name: Build (Linux x86_64 / Servo)
+  build-linux-musl:
+    name: Build (Linux x86_64 musl / Servo)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Install LLVM and Clang 20
-        uses: KyleMayes/install-llvm-action@v2
-        with:
-          version: "20"
-
-      - name: Install Servo system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential ca-certificates cmake curl g++ git gperf \
-            libdbus-1-dev libegl1-mesa-dev libfreetype6-dev libgl1-mesa-dri \
-            libgles2-mesa-dev libglib2.0-dev libharfbuzz-dev liblzma-dev \
-            libudev-dev libunwind-dev libvulkan1 libx11-dev libxcb-render0-dev \
-            libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-x11-0 libxkbcommon0 \
-            libxmu-dev libxmu6 m4 xorg-dev \
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
-            libgstreamer-plugins-base1.0-dev libgstreamer-plugins-good1.0-dev
-
-      - name: Cache cargo
+      - name: Cache cargo (musl)
         uses: actions/cache@v5
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-ubuntu2404-servo-release-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-alpine323-musl-servo-release-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-ubuntu2404-servo-release-
+            ${{ runner.os }}-alpine323-musl-servo-release-
 
-      - name: Build release
+      - name: Build release (Alpine 3.23 / musl)
         run: |
-          ver="${GITHUB_REF_NAME#v}"
-          mkdir -p dist
-          cargo build --release
-          cp target/release/kovax-mcp "dist/${BIN_NAME}-${ver}-linux-x86_64"
-          chmod +x "dist/${BIN_NAME}-${ver}-linux-x86_64"
-          (cd dist && sha256sum "${BIN_NAME}-${ver}-linux-x86_64" > "${BIN_NAME}-${ver}-linux-x86_64.sha256")
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            ver="${{ inputs.version }}"
+            ver="${ver#v}"
+          else
+            ver="${GITHUB_REF_NAME#v}"
+          fi
+          mkdir -p "$HOME/.cargo/registry" "$HOME/.cargo/git" dist
+          docker run --rm \
+            -e HOST_UID="$(id -u)" \
+            -e HOST_GID="$(id -g)" \
+            -e BIN_NAME="${BIN_NAME}" \
+            -e VER="${ver}" \
+            -v "$GITHUB_WORKSPACE:/work" \
+            -v "$HOME/.cargo/registry:/usr/local/cargo/registry" \
+            -v "$HOME/.cargo/git:/usr/local/cargo/git" \
+            -w /work \
+            rust:1-alpine3.23 sh -eu -c '
+              apk add --no-cache \
+                build-base ca-certificates cmake curl git gperf m4 pkgconf python3 \
+                clang20 clang20-dev clang20-libclang llvm20-dev \
+                dbus-dev eudev-dev fontconfig-dev freetype-dev glib-dev harfbuzz-dev \
+                libunwind-dev libx11-dev libxcb-dev libxkbcommon-dev libxmu-dev \
+                mesa-dev vulkan-loader-dev xz-dev \
+                gstreamer-dev gst-plugins-base-dev gst-plugins-good
+              export LIBCLANG_PATH=/usr/lib/llvm20/lib
+              export PATH="/usr/lib/llvm20/bin:$PATH"
+              export RUSTFLAGS="-C target-feature=-crt-static"
+              cargo build --release --target x86_64-unknown-linux-musl
+              cp target/x86_64-unknown-linux-musl/release/servo-mcp "dist/${BIN_NAME}-${VER}-linux-x86_64-musl"
+              chmod +x "dist/${BIN_NAME}-${VER}-linux-x86_64-musl"
+              ldd "dist/${BIN_NAME}-${VER}-linux-x86_64-musl"
+              chown -R "$HOST_UID:$HOST_GID" target dist /usr/local/cargo/registry /usr/local/cargo/git
+            '
+          (cd dist && sha256sum "${BIN_NAME}-${ver}-linux-x86_64-musl" > "${BIN_NAME}-${ver}-linux-x86_64-musl.sha256")
 
       - uses: actions/upload-artifact@v5
         with:
-          name: kovax-mcp-linux-x86_64
-          path: dist/
-          if-no-files-found: error
-
-  build-windows:
-    name: Build (Windows x86_64 / Servo)
-    runs-on: windows-2022
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-msvc
-
-      - name: Install LLVM and Clang 20
-        uses: KyleMayes/install-llvm-action@v2
-        with:
-          version: "20.1"
-          directory: ${{ runner.temp }}/llvm
-
-      - name: Set LIBCLANG_PATH
-        shell: pwsh
-        run: |
-          $llvm_bin = Join-Path $env:LLVM_PATH "bin"
-          "LIBCLANG_PATH=$llvm_bin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "PATH=$llvm_bin;$env:PATH" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
-      - name: Install GStreamer (Servo MSVC deps)
-        shell: pwsh
-        run: |
-          $ver = "1.22.8"
-          $base = "https://github.com/servo/servo-build-deps/releases/download/msvc-deps"
-          $dst = "$env:RUNNER_TEMP\gstreamer"
-          New-Item -ItemType Directory -Force -Path $dst | Out-Null
-          foreach ($name in @(
-            "gstreamer-1.0-msvc-x86_64-$ver.msi",
-            "gstreamer-1.0-devel-msvc-x86_64-$ver.msi"
-          )) {
-            $url = "$base/$name"
-            $msi = Join-Path $dst $name
-            Write-Host "Downloading $url"
-            Invoke-WebRequest -Uri $url -OutFile $msi
-            Start-Process msiexec.exe -Wait -ArgumentList "/i `"$msi`" /qn /norestart"
-          }
-          $gstRoot = "C:\gstreamer\1.0\msvc_x86_64"
-          if (-not (Test-Path $gstRoot)) {
-            $gstRoot = "C:\Program Files\gstreamer\1.0\msvc_x86_64"
-          }
-          "GSTREAMER_1_0_ROOT_MSVC_X86_64=$gstRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "PKG_CONFIG_PATH=$gstRoot\lib\pkgconfig" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "PATH=$gstRoot\bin;$env:PATH" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
-      - name: Cache cargo
-        uses: actions/cache@v5
-        with:
-          path: |
-            ~\.cargo\registry
-            ~\.cargo\git
-            target
-          key: ${{ runner.os }}-win2022-servo-release-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-win2022-servo-release-
-
-      - name: Build release and pack
-        shell: pwsh
-        run: |
-          $ver = $env:GITHUB_REF_NAME.TrimStart('v')
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $exeName = "$env:BIN_NAME-$ver-windows-x86_64.exe"
-
-          cargo build --release
-          Copy-Item target\release\kovax-mcp.exe "dist\$exeName"
-
-          $pairs = Get-ChildItem -Path target\release\build -Recurse -Filter libEGL.dll -ErrorAction SilentlyContinue |
-            ForEach-Object {
-              $dir = $_.Directory
-              $gles = Join-Path $dir.FullName "libGLESv2.dll"
-              if (Test-Path $gles) {
-                [pscustomobject]@{
-                  Dir = $dir.FullName
-                  Time = [Math]::Max($_.LastWriteTimeUtc.Ticks, (Get-Item $gles).LastWriteTimeUtc.Ticks)
-                }
-              }
-            } |
-            Sort-Object Time -Descending
-          if (-not $pairs) {
-            throw "libEGL.dll+libGLESv2.dll not found (enable servo/no-wgl)"
-          }
-          $angleDir = $pairs[0].Dir
-          foreach ($dll in @("libEGL.dll", "libGLESv2.dll")) {
-            Copy-Item (Join-Path $angleDir $dll) dist\ -Force
-          }
-
-          if ("${{ vars.AZURE_TRUSTED_SIGNING_ENABLED }}" -eq "true") {
-            Write-Host "Signing enabled — will run after Azure login step"
-          } else {
-            Write-Host "Signing skipped (set vars.AZURE_TRUSTED_SIGNING_ENABLED=true + Azure secrets)"
-          }
-
-          Get-FileHash "dist\$exeName" -Algorithm SHA256 |
-            ForEach-Object { "$($_.Hash.ToLower())  $exeName" } |
-            Set-Content -Encoding ascii "dist\$exeName.sha256"
-          Compress-Archive -Path "dist\$exeName","dist\libEGL.dll","dist\libGLESv2.dll","dist\$exeName.sha256" `
-            -DestinationPath "dist\$env:BIN_NAME-$ver-windows-x86_64.zip" -Force
-          Get-ChildItem dist | Format-Table Name, Length
-
-      - name: Azure login (optional signing)
-        if: ${{ vars.AZURE_TRUSTED_SIGNING_ENABLED == 'true' }}
-        uses: azure/login@v2
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Sign Windows binaries (optional)
-        if: ${{ vars.AZURE_TRUSTED_SIGNING_ENABLED == 'true' }}
-        uses: azure/artifact-signing-action@v2
-        with:
-          endpoint: ${{ vars.AZURE_TRUSTED_SIGNING_ENDPOINT }}
-          signing-account-name: ${{ vars.AZURE_TRUSTED_SIGNING_ACCOUNT }}
-          certificate-profile-name: ${{ vars.AZURE_TRUSTED_SIGNING_PROFILE }}
-          files-folder: ${{ github.workspace }}\dist
-          files-folder-filter: exe,dll
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
-
-      - name: Re-hash and re-zip after signing
-        if: ${{ vars.AZURE_TRUSTED_SIGNING_ENABLED == 'true' }}
-        shell: pwsh
-        run: |
-          $ver = $env:GITHUB_REF_NAME.TrimStart('v')
-          $exeName = "$env:BIN_NAME-$ver-windows-x86_64.exe"
-          Get-FileHash "dist\$exeName" -Algorithm SHA256 |
-            ForEach-Object { "$($_.Hash.ToLower())  $exeName" } |
-            Set-Content -Encoding ascii "dist\$exeName.sha256"
-          Remove-Item "dist\$env:BIN_NAME-$ver-windows-x86_64.zip" -Force -ErrorAction SilentlyContinue
-          Compress-Archive -Path "dist\$exeName","dist\libEGL.dll","dist\libGLESv2.dll","dist\$exeName.sha256" `
-            -DestinationPath "dist\$env:BIN_NAME-$ver-windows-x86_64.zip" -Force
-
-      - uses: actions/upload-artifact@v5
-        with:
-          name: kovax-mcp-windows-x86_64
-          path: dist/
-          if-no-files-found: error
-
-  build-macos:
-    name: Build (macOS aarch64 / Servo)
-    runs-on: macos-15
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Install LLVM and Homebrew deps
-        run: |
-          brew update
-          brew install cmake pkg-config llvm@20
-          brew install gstreamer gst-plugins-base gst-plugins-good || true
-          LLVM_PREFIX="$(brew --prefix llvm@20)"
-          test -f "$LLVM_PREFIX/lib/libclang.dylib"
-          echo "LIBCLANG_PATH=$LLVM_PREFIX/lib" >> "$GITHUB_ENV"
-          echo "$LLVM_PREFIX/bin" >> "$GITHUB_PATH"
-
-      - name: Cache cargo
-        uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-macos15-servo-release-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-macos15-servo-release-
-
-      - name: Build release
-        run: |
-          ver="${GITHUB_REF_NAME#v}"
-          mkdir -p dist
-          cargo build --release
-          cp target/release/kovax-mcp "dist/${BIN_NAME}-${ver}-macos-aarch64"
-          chmod +x "dist/${BIN_NAME}-${ver}-macos-aarch64"
-          (cd dist && shasum -a 256 "${BIN_NAME}-${ver}-macos-aarch64" > "${BIN_NAME}-${ver}-macos-aarch64.sha256")
-
-      - uses: actions/upload-artifact@v5
-        with:
-          name: kovax-mcp-macos-aarch64
+          name: servo-mcp-linux-x86_64-musl
           path: dist/
           if-no-files-found: error
 
   create-release:
     name: Create GitHub Release
-    needs: [build-linux, build-windows, build-macos]
+    if: github.event_name != 'workflow_dispatch' || inputs.publish_release == true
+    needs: [build-linux-musl]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+
+      - name: Resolve release tag and version
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            ver="${{ inputs.version }}"
+            ver="${ver#v}"
+            tag="v${ver}"
+          else
+            tag="${GITHUB_REF_NAME}"
+            ver="${GITHUB_REF_NAME#v}"
+          fi
+          echo "ver=${ver}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
 
       - name: Download all artifacts
         uses: actions/download-artifact@v5
@@ -288,7 +131,7 @@ jobs:
 
       - name: Release notes from changelog
         run: |
-          ver="${GITHUB_REF_NAME#v}"
+          ver="${{ steps.meta.outputs.ver }}"
           escaped=$(printf '%s' "$ver" | sed 's/\./\\./g')
           awk -v ver="$escaped" '
             $0 ~ "^## \\[" ver "\\]" {p=1; next}
@@ -296,8 +139,12 @@ jobs:
             p {print}
           ' CHANGELOG.md > notes.md
           if [ ! -s notes.md ]; then
-            echo "CHANGELOG.md has no section for ${ver}"
-            exit 1
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              echo "Manual test build for \`${{ steps.meta.outputs.tag }}\`." > notes.md
+            else
+              echo "CHANGELOG.md has no section for ${ver}"
+              exit 1
+            fi
           fi
           {
             echo ""
@@ -305,7 +152,6 @@ jobs:
             echo ""
             echo "- Prefer this **Release** page over Actions artifact links (Chrome Safe Browsing)."
             echo "- Check the matching \`.sha256\` file."
-            echo "- Windows: keep \`libEGL.dll\` / \`libGLESv2.dll\` next to the exe (or use the zip)."
             echo "- Rendering is always offscreen; use the MCP \`screenshot\` tool for PNGs."
             echo "- Docs: [download-and-trust.md](https://github.com/${{ github.repository }}/blob/master/docs/download-and-trust.md)"
             echo "- Optional: \`gh attestation verify <file> -R ${{ github.repository }}\`"
@@ -314,11 +160,12 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          name: kovax-mcp ${{ github.ref_name }}
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: servo-mcp ${{ steps.meta.outputs.tag }}
           body_path: notes.md
           files: release/*
-          draft: false
-          prerelease: false
-          make_latest: true
+          draft: ${{ github.event_name == 'workflow_dispatch' }}
+          prerelease: ${{ github.event_name == 'workflow_dispatch' }}
+          make_latest: ${{ github.event_name != 'workflow_dispatch' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

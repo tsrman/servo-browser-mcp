@@ -1,13 +1,13 @@
-# Download a GitHub Release asset (preferred over Actions artifacts — better for Chrome).
+﻿# Download a GitHub Release asset (preferred over Actions artifacts — better for Chrome).
 # Usage:
 #   pwsh scripts/download-release.ps1 -Tag v1.1.3
-#   pwsh scripts/download-release.ps1 -Tag v1.1.3 -InstallDir "$env:USERPROFILE\.local\kovax-mcp"
+#   pwsh scripts/download-release.ps1 -Tag v1.1.3 -InstallDir "$env:USERPROFILE\.local\servo-mcp"
 # Requires: gh
 
 param(
     [Parameter(Mandatory = $true)][string]$Tag,
     [string]$Repo = "MrKamura/kovax-browser-mcp",
-    [string]$InstallDir = "$env:USERPROFILE\.local\kovax-mcp"
+    [string]$InstallDir = "$env:USERPROFILE\.local\servo-mcp"
 )
 
 $ErrorActionPreference = "Stop"
@@ -27,10 +27,10 @@ try {
     Get-ChildItem $InstallDir -Filter "*windows*.zip" | ForEach-Object {
         Expand-Archive $_.FullName -DestinationPath $InstallDir -Force
     }
-    $exe = Get-ChildItem $InstallDir -Filter "kovax-mcp-*-windows-x86_64.exe" |
+    $exe = Get-ChildItem $InstallDir -Filter "servo-mcp-*-windows-x86_64.exe" |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if ($exe) {
-        Copy-Item $exe.FullName (Join-Path $InstallDir "kovax-mcp.exe") -Force
+        Copy-Item $exe.FullName (Join-Path $InstallDir "servo-mcp.exe") -Force
     }
 } finally {
     Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue

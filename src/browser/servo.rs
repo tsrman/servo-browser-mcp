@@ -11,8 +11,8 @@ use crate::policy::PolicyGuard;
 use async_trait::async_trait;
 use dpi::PhysicalSize;
 use servo::{
-    EventLoopWaker, JSValue, LoadStatus, NavigationRequest, RenderingContext, Servo, ServoBuilder,
-    SoftwareRenderingContext, WebView, WebViewBuilder, WebViewDelegate,
+    EventLoopWaker, JSValue, LoadStatus, NavigationRequest, Opts, Preferences, RenderingContext,
+    Servo, ServoBuilder, SoftwareRenderingContext, WebView, WebViewBuilder, WebViewDelegate,
 };
 use std::any::Any;
 use std::cell::{Cell, RefCell};
@@ -237,6 +237,13 @@ pub struct ServoBackend {
 
 impl ServoBackend {
     pub fn new(policy: Arc<PolicyGuard>) -> Result<Self> {
+        Self::with_certificate_path(policy, None)
+    }
+
+    pub fn with_certificate_path(
+        policy: Arc<PolicyGuard>,
+        certificate_path: Option<String>,
+    ) -> Result<Self> {
         let tx = SERVO_TX
             .get_or_init(|| {
                 let (tx, rx) = mpsc::unbounded_channel::<Cmd>();
@@ -244,7 +251,7 @@ impl ServoBackend {
                 let wake_thread = wake.clone();
                 match thread::Builder::new()
                     .name("kovax-servo".into())
-                    .spawn(move || servo_thread(rx, wake_thread))
+                    .spawn(move || servo_thread(rx, wake_thread, certificate_path))
                 {
                     Ok(thread) => Ok(ServoSlot { tx, thread }),
                     Err(e) => Err(format!("failed to start Servo thread: {e}")),
@@ -285,7 +292,11 @@ impl ServoBackend {
     }
 }
 
-fn servo_thread(mut rx: mpsc::UnboundedReceiver<Cmd>, wake: Arc<WakeFlag>) {
+fn servo_thread(
+    mut rx: mpsc::UnboundedReceiver<Cmd>,
+    wake: Arc<WakeFlag>,
+    certificate_path: Option<String>,
+) {
     let size = PhysicalSize::new(1280, 720);
     let ctx: Rc<dyn RenderingContext> = match SoftwareRenderingContext::new(size) {
         Ok(c) => Rc::new(c),
@@ -297,7 +308,26 @@ fn servo_thread(mut rx: mpsc::UnboundedReceiver<Cmd>, wake: Arc<WakeFlag>) {
             return;
         }
     };
+
+    #[allow(clippy::field_reassign_with_default)]
+    let opts = {
+        let mut opts = Opts::default();
+        opts.certificate_path = certificate_path;
+        opts
+    };
+
+    // Always verify TLS certificates against the system-installed root CA store
+    // (rustls-platform-verifier / rustls-native-certs) instead of bundled webpki-roots.
+    #[allow(clippy::field_reassign_with_default)]
+    let preferences = {
+        let mut preferences = Preferences::default();
+        preferences.network_use_webpki_roots = false;
+        preferences
+    };
+
     let servo = ServoBuilder::default()
+        .opts(opts)
+        .preferences(preferences)
         .event_loop_waker(Box::new(FlagWaker(wake.clone())))
         .build();
 

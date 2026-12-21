@@ -25,6 +25,35 @@ sudo apt-get install -y --no-install-recommends \
   libgstreamer-plugins-base1.0-dev libgstreamer-plugins-good1.0-dev
 ```
 
+### Linux (musl / Alpine 3.23)
+
+Servo dynamically links Mesa (EGL/GL), X11, DBus, and GStreamer plugins on Alpine/musl, so `.cargo/config.toml` sets `-C target-feature=-crt-static` for `x86_64-unknown-linux-musl`.
+
+Build using [`Dockerfile.musl`](../Dockerfile.musl):
+
+```bash
+docker build -f Dockerfile.musl -t servo-mcp:musl .
+```
+
+Or inside an Alpine 3.23 container:
+
+```bash
+apk add --no-cache \
+  build-base ca-certificates cmake curl git gperf m4 pkgconf python3 \
+  clang20 clang20-dev clang20-libclang llvm20-dev \
+  dbus-dev eudev-dev fontconfig-dev freetype-dev glib-dev harfbuzz-dev \
+  libunwind-dev libx11-dev libxcb-dev libxkbcommon-dev libxmu-dev \
+  mesa-dev vulkan-loader-dev xz-dev \
+  gstreamer-dev gst-plugins-base-dev gst-plugins-good
+export LIBCLANG_PATH=/usr/lib/llvm20/lib
+export PATH="/usr/lib/llvm20/bin:$PATH"
+cargo build --release --target x86_64-unknown-linux-musl
+```
+
+Output binary: `target/x86_64-unknown-linux-musl/release/servo-mcp`.
+
+CI (`artifacts.yml` and `release.yml`) publishes `servo-mcp-*-linux-x86_64-musl`.
+
 ### Windows (MSVC)
 
 - Visual Studio Build Tools (C++), LLVM 20 (`LIBCLANG_PATH`), GStreamer MSVC (see `.github/workflows/artifacts.yml`)
@@ -41,7 +70,7 @@ sudo apt-get install -y --no-install-recommends \
 cargo build --release
 ```
 
-Binary: `target/release/kovax-mcp` (`.exe` on Windows).
+Binary: `target/release/servo-mcp` (`.exe` on Windows).
 
 On **Windows**, copy ANGLE DLLs next to the exe (Artifacts pack already does this):
 
@@ -55,13 +84,13 @@ Without them Surfman panics with `egl function was not loaded`.
 ## Run
 
 ```bash
-./target/release/kovax-mcp
+./target/release/servo-mcp
 ```
 
 Optional:
 
 ```bash
-KOVAX_CONFIG=examples/local-dev.toml ./target/release/kovax-mcp  # local HTTP / loopback
+KOVAX_CONFIG=examples/local-dev.toml ./target/release/servo-mcp  # local HTTP / loopback
 ```
 
 Rendering is always offscreen; use the MCP `screenshot` tool for PNGs.
@@ -72,10 +101,10 @@ Point the MCP client `command` at the full path of that binary. Examples: [`exam
 
 ```bash
 cargo test
-python3 scripts/http_smoke.py --binary target/debug/kovax-mcp
+python3 scripts/http_smoke.py --binary target/debug/servo-mcp
 python3 benchmarks/token_benchmark.py
 # optional latency/RSS vs Playwright Chromium:
-python3 benchmarks/servo_vs_chrome.py --binary target/release/kovax-mcp --runs 3
+python3 benchmarks/servo_vs_chrome.py --binary target/release/servo-mcp --runs 3
 ```
 
 CI runs on `ubuntu-24.04` with LLVM 20 (see `.github/workflows/ci.yml`).

@@ -1,6 +1,6 @@
 """Reproduce the Servo thread-death scenario over MCP stdio.
 
-Drives a sequence of navigations against a kovax-mcp binary and reports
+Drives a sequence of navigations against a servo-mcp binary and reports
 whether the backend survives. Run with a fresh process each time.
 """
 
@@ -48,7 +48,7 @@ URLS = [
 
 
 def main() -> int:
-    binary = sys.argv[1] if len(sys.argv) > 1 else "kovax-mcp"
+    binary = sys.argv[1] if len(sys.argv) > 1 else "servo-mcp"
     config = sys.argv[2] if len(sys.argv) > 2 else None
 
     proc = subprocess.Popen(

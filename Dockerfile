@@ -27,7 +27,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libegl1 libgl1 libxkbcommon0 libx11-6 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=builder /app/target/release/kovax-mcp /usr/local/bin/kovax-mcp
+COPY --from=builder /app/target/release/servo-mcp /usr/local/bin/servo-mcp
 
 ENV KOVAX_BACKEND=servo
 ENV KOVAX_TRANSPORT=http
@@ -36,4 +36,4 @@ ENV KOVAX_BIND=0.0.0.0
 ENV LIBGL_ALWAYS_SOFTWARE=1
 
 EXPOSE 3000
-ENTRYPOINT ["kovax-mcp"]
+ENTRYPOINT ["servo-mcp"]

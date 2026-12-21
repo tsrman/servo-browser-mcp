@@ -1,11 +1,11 @@
 {
   "context_servers": {
     "kovax": {
-      "command": "/home/YOU/.local/kovax-mcp/kovax-mcp-1.1.3-linux-x86_64",
+      "command": "/home/YOU/.local/servo-mcp/servo-mcp-1.1.3-linux-x86_64",
       "timeout": 300,
       "env": {
         "KOVAX_BACKEND": "servo",
-        "KOVAX_CONFIG": "/home/YOU/.local/kovax-mcp/local-dev.toml",
+        "KOVAX_CONFIG": "/home/YOU/.local/servo-mcp/local-dev.toml",
         "KOVAX_COOKIES_DIR": "/home/YOU/.local/kovax-cookies",
         "RUST_LOG": "info"
       }

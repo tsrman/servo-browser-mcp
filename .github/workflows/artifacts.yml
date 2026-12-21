@@ -11,7 +11,7 @@ env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
   LIBGL_ALWAYS_SOFTWARE: "1"
-  BIN_NAME: kovax-mcp
+  BIN_NAME: servo-mcp
 
 jobs:
   linux:
@@ -57,13 +57,68 @@ jobs:
         run: |
           cargo build --release
           mkdir -p dist
-          cp target/release/kovax-mcp "dist/${BIN_NAME}-linux-x86_64"
+          cp target/release/servo-mcp "dist/${BIN_NAME}-linux-x86_64"
           chmod +x "dist/${BIN_NAME}-linux-x86_64"
           (cd dist && sha256sum "${BIN_NAME}-linux-x86_64" > "${BIN_NAME}-linux-x86_64.sha256")
 
       - uses: actions/upload-artifact@v5
         with:
-          name: kovax-mcp-linux-x86_64
+          name: servo-mcp-linux-x86_64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  linux-musl:
+    name: Linux x86_64 (musl)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Cache cargo (musl)
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-alpine323-musl-servo-artifact-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-alpine323-musl-servo-artifact-
+
+      - name: Build release (Alpine 3.23 / musl)
+        run: |
+          mkdir -p "$HOME/.cargo/registry" "$HOME/.cargo/git" dist
+          docker run --rm \
+            -e HOST_UID="$(id -u)" \
+            -e HOST_GID="$(id -g)" \
+            -e BIN_NAME="${BIN_NAME}" \
+            -v "$GITHUB_WORKSPACE:/work" \
+            -v "$HOME/.cargo/registry:/usr/local/cargo/registry" \
+            -v "$HOME/.cargo/git:/usr/local/cargo/git" \
+            -w /work \
+            rust:1-alpine3.23 sh -eu -c '
+              apk add --no-cache \
+                build-base ca-certificates cmake curl git gperf m4 pkgconf python3 \
+                clang20 clang20-dev clang20-libclang llvm20-dev \
+                dbus-dev eudev-dev fontconfig-dev freetype-dev glib-dev harfbuzz-dev \
+                libunwind-dev libx11-dev libxcb-dev libxkbcommon-dev libxmu-dev \
+                mesa-dev vulkan-loader-dev xz-dev \
+                gstreamer-dev gst-plugins-base-dev gst-plugins-good
+              export LIBCLANG_PATH=/usr/lib/llvm20/lib
+              export PATH="/usr/lib/llvm20/bin:$PATH"
+              export RUSTFLAGS="-C target-feature=-crt-static"
+              cargo build --release --target x86_64-unknown-linux-musl
+              cp target/x86_64-unknown-linux-musl/release/servo-mcp "dist/${BIN_NAME}-linux-x86_64-musl"
+              chmod +x "dist/${BIN_NAME}-linux-x86_64-musl"
+              ldd "dist/${BIN_NAME}-linux-x86_64-musl"
+              chown -R "$HOST_UID:$HOST_GID" target dist /usr/local/cargo/registry /usr/local/cargo/git
+            '
+          (cd dist && sha256sum "${BIN_NAME}-linux-x86_64-musl" > "${BIN_NAME}-linux-x86_64-musl.sha256")
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: servo-mcp-linux-x86_64-musl
           path: dist/
           if-no-files-found: error
           retention-days: 14
@@ -135,7 +190,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist | Out-Null
 
           cargo build --release
-          Copy-Item target\release\kovax-mcp.exe "dist\${env:BIN_NAME}-windows-x86_64.exe"
+          Copy-Item target\release\servo-mcp.exe "dist\${env:BIN_NAME}-windows-x86_64.exe"
 
           # Requires servo/no-wgl so mozangle builds ANGLE DLLs into OUT_DIR.
           $pairs = Get-ChildItem -Path target\release\build -Recurse -Filter libEGL.dll -ErrorAction SilentlyContinue |
@@ -169,7 +224,7 @@ jobs:
 
       - uses: actions/upload-artifact@v5
         with:
-          name: kovax-mcp-windows-x86_64
+          name: servo-mcp-windows-x86_64
           path: dist/
           if-no-files-found: error
           retention-days: 14
@@ -216,13 +271,13 @@ jobs:
         run: |
           cargo build --release
           mkdir -p dist
-          cp target/release/kovax-mcp "dist/${BIN_NAME}-macos-aarch64"
+          cp target/release/servo-mcp "dist/${BIN_NAME}-macos-aarch64"
           chmod +x "dist/${BIN_NAME}-macos-aarch64"
           (cd dist && shasum -a 256 "${BIN_NAME}-macos-aarch64" > "${BIN_NAME}-macos-aarch64.sha256")
 
       - uses: actions/upload-artifact@v5
         with:
-          name: kovax-mcp-macos-aarch64
+          name: servo-mcp-macos-aarch64
           path: dist/
           if-no-files-found: error
           retention-days: 14

@@ -1,14 +1,14 @@
 # Download latest successful Artifacts workflow binary (Windows).
 # Usage:
 #   pwsh scripts/download-ci-build.ps1
-#   pwsh scripts/download-ci-build.ps1 -InstallDir "$env:USERPROFILE\.local\kovax-mcp"
+#   pwsh scripts/download-ci-build.ps1 -InstallDir "$env:USERPROFILE\.local\servo-mcp"
 # Requires: gh (authenticated)
 
 param(
     [string]$Repo = "MrKamura/kovax-browser-mcp",
     [string]$Workflow = "artifacts.yml",
-    [string]$InstallDir = "$env:USERPROFILE\.local\kovax-mcp",
-    [string]$Artifact = "kovax-mcp-windows-x86_64"
+    [string]$InstallDir = "$env:USERPROFILE\.local\servo-mcp",
+    [string]$Artifact = "servo-mcp-windows-x86_64"
 )
 
 $ErrorActionPreference = "Stop"
@@ -31,8 +31,8 @@ try {
     Get-ChildItem $tmp -Recurse -File | ForEach-Object {
         Copy-Item $_.FullName (Join-Path $InstallDir $_.Name) -Force
     }
-    $exe = Join-Path $InstallDir "kovax-mcp-windows-x86_64.exe"
-    $local = Join-Path $InstallDir "kovax-mcp.exe"
+    $exe = Join-Path $InstallDir "servo-mcp-windows-x86_64.exe"
+    $local = Join-Path $InstallDir "servo-mcp.exe"
     if (Test-Path $exe) {
         Copy-Item $exe $local -Force
     }
@@ -59,7 +59,7 @@ Zed settings fragment:
     "command": "$cmd",
     "env": {
       "KOVAX_BACKEND": "servo",
-      "KOVAX_CONFIG": "C:/Users/YOU/.local/kovax-mcp/local.toml",
+      "KOVAX_CONFIG": "C:/Users/YOU/.local/servo-mcp/local.toml",
       "RUST_LOG": "info"
     }
   }

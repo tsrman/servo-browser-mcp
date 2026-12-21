@@ -39,7 +39,9 @@ fn json_ok<T: serde::Serialize>(value: &T) -> Result<CallToolResult, McpError> {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct GotoParams {
-    #[schemars(description = "Absolute URL to open (https by default)")]
+    #[schemars(
+        description = "Absolute URL to open (https, or http for local/private addresses by default)"
+    )]
     pub url: String,
 }
 
@@ -969,14 +971,18 @@ impl KovaxServer {
         let backend_kind = format!("{:?}", self.runtime.backend().kind()).to_lowercase();
         let ready = self.runtime.backend_running();
         let mut body = serde_json::json!({
-            "name": "kovax-mcp",
+            "name": "servo-mcp",
             "version": env!("CARGO_PKG_VERSION"),
             "backend": backend_kind,
             "ready": ready,
             "model": "single-agent",
+            "tls": {
+                "system_roots": true,
+            },
             "policy": {
                 "block_private_networks": cfg.block_private_networks,
                 "allow_http": cfg.allow_http,
+                "allow_local_http": cfg.allow_local_http,
                 "allow_file": cfg.allow_file,
                 "allow_evaluate_js": cfg.allow_evaluate_js,
                 "max_tabs_per_session": cfg.max_tabs_per_session,
@@ -994,12 +1000,13 @@ impl KovaxServer {
 impl ServerHandler for KovaxServer {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new("kovax-mcp", env!("CARGO_PKG_VERSION")))
+            .with_server_info(Implementation::new("servo-mcp", env!("CARGO_PKG_VERSION")))
             .with_instructions(
                 "Kovax is an agent-native browser runtime (Servo, single-agent). \
                  Prefer snapshot → click/fill by ref. \
                  One process shares one cookie jar. \
-                 JS eval and private hosts are blocked by default. \
+                 HTTP is allowed for local/private addresses and 127.0.0.0/8 by default; \
+                 public HTTP, link-local/metadata, and JS eval are blocked by default. \
                  Redirects are checked after load (not Fetch.enable).",
             )
     }

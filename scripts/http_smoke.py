@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Production HTTP smoke checks for kovax-mcp (Servo single-agent).
+"""Production HTTP smoke checks for servo-mcp (Servo single-agent).
 
 - non-loopback bind without a token refuses to start
 - removed backends (stub/cdp/firefox) refuse to start
 - GET /health and GET /ready return 200 without a token
 - POST /mcp without a bearer token is rejected
-- goto https://127.0.0.1 is rejected by policy
+- goto http://169.254.169.254/ is rejected by policy
+- goto http://8.8.8.8/ and http://example.com/ are rejected by policy
+- goto http://127.0.0.1:<port>/health succeeds by default
 """
 
 from __future__ import annotations
@@ -258,20 +260,34 @@ def check_http_surface(base: str, token: str) -> None:
     print("ok: wrong bearer token is rejected")
 
 
-def check_single_agent(mcp: Mcp) -> None:
+def check_single_agent(mcp: Mcp, base: str) -> None:
     tabs = tool_json(mcp.call_tool("tabs", {}))["tabs"]
     if not tabs:
         fail("expected at least one tab")
     print("ok: single-agent has a tab")
 
-    private = mcp.call_tool("goto", {"url": "https://127.0.0.1/"})
-    assert_tool_denied(private, "goto 127.0.0.1", "private")
-    print("ok: https://127.0.0.1 is rejected")
+    metadata = mcp.call_tool("goto", {"url": "http://169.254.169.254/"})
+    assert_tool_denied(metadata, "goto 169.254.169.254", "blocked")
+    print("ok: http://169.254.169.254/ is rejected")
+
+    public_ip_http = mcp.call_tool("goto", {"url": "http://8.8.8.8/"})
+    assert_tool_denied(public_ip_http, "goto http://8.8.8.8/", "http")
+    print("ok: http://8.8.8.8/ is rejected")
+
+    public_http = mcp.call_tool("goto", {"url": "http://example.com/"})
+    assert_tool_denied(public_http, "goto http://example.com/", "policy denied")
+    print("ok: http://example.com/ is rejected")
+
+    local_http = mcp.call_tool("goto", {"url": f"{base}/health"})
+    assert_tool_ok(local_http, f"goto {base}/health")
+    print(f"ok: {base}/health is allowed")
 
     status = tool_json(mcp.call_tool("status", {}))
     if status.get("model") != "single-agent":
         fail(f"expected single-agent model, got {status}")
-    print("ok: status reports single-agent")
+    if status.get("policy", {}).get("allow_local_http") is not True:
+        fail(f"expected policy.allow_local_http to be true, got {status}")
+    print("ok: status reports single-agent with allow_local_http=true")
 
 
 def main() -> int:
@@ -323,7 +339,7 @@ def main() -> int:
         check_http_surface(base, token)
         mcp = Mcp(base, token)
         mcp.initialize()
-        check_single_agent(mcp)
+        check_single_agent(mcp, base)
     finally:
         stderr = server.stop()
         if stderr.strip():

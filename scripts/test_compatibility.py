@@ -41,7 +41,7 @@ class TestResult:
 class CompatibilityTester:
     """Tests websites for Servo compatibility."""
     
-    def __init__(self, kovax_binary: str = "kovax-mcp"):
+    def __init__(self, kovax_binary: str = "servo-mcp"):
         self.kovax_binary = kovax_binary
         self.results: List[TestResult] = []
         

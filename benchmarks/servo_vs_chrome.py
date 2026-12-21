@@ -6,7 +6,7 @@ Chromium when installed. Without Playwright, only the Kovax leg runs.
 
 Example:
   python benchmarks/servo_vs_chrome.py \\
-    --binary ~/.local/kovax-mcp/kovax-mcp.exe \\
+    --binary ~/.local/servo-mcp/servo-mcp.exe \\
     --url https://example.com \\
     --runs 5
 
@@ -267,7 +267,7 @@ def start_kovax(binary: str, port: int, token: str, cookies_dir: Path) -> subpro
         }
     )
     # Local Vite / loopback pages need a permissive policy file if present.
-    local_cfg = Path.home() / ".local" / "kovax-mcp" / "local.toml"
+    local_cfg = Path.home() / ".local" / "servo-mcp" / "local.toml"
     if local_cfg.is_file():
         env["KOVAX_CONFIG"] = str(local_cfg)
 
@@ -456,20 +456,20 @@ def print_table(legs: list[LegResult]) -> None:
 
 def default_binary() -> str:
     candidates = [
-        Path.home() / ".local" / "kovax-mcp" / "kovax-mcp.exe",
-        Path.home() / ".local" / "kovax-mcp" / "kovax-mcp",
-        ROOT.parent / "target" / "release" / "kovax-mcp.exe",
-        ROOT.parent / "target" / "release" / "kovax-mcp",
+        Path.home() / ".local" / "servo-mcp" / "servo-mcp.exe",
+        Path.home() / ".local" / "servo-mcp" / "servo-mcp",
+        ROOT.parent / "target" / "release" / "servo-mcp.exe",
+        ROOT.parent / "target" / "release" / "servo-mcp",
     ]
     for path in candidates:
         if path.is_file():
             return str(path)
-    return "kovax-mcp"
+    return "servo-mcp"
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", default=default_binary(), help="path to kovax-mcp")
+    parser.add_argument("--binary", default=default_binary(), help="path to servo-mcp")
     parser.add_argument("--url", default="https://example.com/", help="page to open")
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--port", type=int, default=3911)

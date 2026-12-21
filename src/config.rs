@@ -18,6 +18,7 @@ pub struct AppConfig {
     pub rate_limit: RateLimitSection,
     pub content_block: ContentBlockSection,
     pub cookies: CookieSection,
+    pub tls: TlsSection,
     pub extractor: Vec<ExtractorSection>,
 }
 
@@ -39,6 +40,7 @@ pub struct PolicySection {
     pub allow_hosts: Vec<String>,
     pub block_private_networks: bool,
     pub allow_http: bool,
+    pub allow_local_http: bool,
     pub allow_file: bool,
     pub allow_evaluate_js: bool,
     pub max_tabs_per_session: usize,
@@ -52,6 +54,7 @@ impl Default for PolicySection {
             allow_hosts: Vec::new(),
             block_private_networks: true,
             allow_http: false,
+            allow_local_http: true,
             allow_file: false,
             allow_evaluate_js: false,
             max_tabs_per_session: 8,
@@ -162,6 +165,17 @@ pub struct CookieSection {
     pub profile: String,
 }
 
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct TlsSection {
+    /// Optional path to an extra PEM CA bundle loaded alongside system root CAs.
+    /// System root certificates are used by default via `rustls-platform-verifier`
+    /// (on Linux this respects `SSL_CERT_FILE` / `SSL_CERT_DIR` and probes standard
+    /// system bundles such as `/etc/ssl/certs/ca-certificates.crt`).
+    /// Set `KOVAX_CERTIFICATE_PATH` env var to override.
+    pub certificate_path: String,
+}
+
 impl AppConfig {
     /// Load config from a TOML file, falling back to defaults for missing fields.
     ///
@@ -199,12 +213,27 @@ impl AppConfig {
         Ok(config)
     }
 
-    /// Convert to `PolicyConfig`.
+    /// Convert to `PolicyConfig`, applying optional environment overrides:
+    /// `KOVAX_ALLOW_LOCAL_HTTP`, `KOVAX_ALLOW_HTTP`, and `KOVAX_BLOCK_PRIVATE_NETWORKS`.
     pub fn to_policy_config(&self) -> PolicyConfig {
+        let block_private_networks = std::env::var("KOVAX_BLOCK_PRIVATE_NETWORKS")
+            .ok()
+            .and_then(|v| parse_bool_flag(&v))
+            .unwrap_or(self.policy.block_private_networks);
+        let allow_http = std::env::var("KOVAX_ALLOW_HTTP")
+            .ok()
+            .and_then(|v| parse_bool_flag(&v))
+            .unwrap_or(self.policy.allow_http);
+        let allow_local_http = std::env::var("KOVAX_ALLOW_LOCAL_HTTP")
+            .ok()
+            .and_then(|v| parse_bool_flag(&v))
+            .unwrap_or(self.policy.allow_local_http);
+
         PolicyConfig {
             allow_hosts: self.policy.allow_hosts.clone(),
-            block_private_networks: self.policy.block_private_networks,
-            allow_http: self.policy.allow_http,
+            block_private_networks,
+            allow_http,
+            allow_local_http,
             allow_file: self.policy.allow_file,
             allow_evaluate_js: self.policy.allow_evaluate_js,
             max_tabs_per_session: self.policy.max_tabs_per_session,
@@ -317,6 +346,20 @@ impl AppConfig {
         std::env::var("KOVAX_COOKIES_DIR").unwrap_or_else(|_| self.cookies.dir.clone())
     }
 
+    /// Resolve optional extra PEM CA bundle path: `KOVAX_CERTIFICATE_PATH` overrides config file.
+    pub fn resolve_certificate_path(&self) -> Option<String> {
+        std::env::var("KOVAX_CERTIFICATE_PATH")
+            .ok()
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                if self.tls.certificate_path.is_empty() {
+                    None
+                } else {
+                    Some(self.tls.certificate_path.clone())
+                }
+            })
+    }
+
     /// Get custom extractor definitions from config.
     pub fn to_extractor_defs(&self) -> Vec<crate::extractor::ExtractorDef> {
         self.extractor
@@ -332,6 +375,14 @@ impl AppConfig {
     }
 }
 
+fn parse_bool_flag(val: &str) -> Option<bool> {
+    match val.trim().to_ascii_lowercase().as_str() {
+        "1" | "true" | "yes" | "on" => Some(true),
+        "0" | "false" | "no" | "off" => Some(false),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -342,7 +393,10 @@ mod tests {
         assert_eq!(cfg.backend.kind, "servo");
         assert!(cfg.policy.block_private_networks);
         assert!(!cfg.policy.allow_http);
+        assert!(cfg.policy.allow_local_http);
         assert_eq!(cfg.observation.default_format, "a11y");
+        assert!(cfg.tls.certificate_path.is_empty());
+        assert_eq!(cfg.resolve_certificate_path(), None);
     }
 
     #[test]
@@ -352,15 +406,47 @@ mod tests {
 allow_hosts = ["example.com"]
 block_private_networks = false
 allow_http = true
+allow_local_http = false
 
 [backend]
 kind = "servo"
+
+[tls]
+certificate_path = "/etc/ssl/certs/custom.pem"
 "#;
         let cfg: AppConfig = toml::from_str(toml_str).unwrap();
         assert_eq!(cfg.backend.kind, "servo");
         assert_eq!(cfg.policy.allow_hosts, vec!["example.com"]);
         assert!(!cfg.policy.block_private_networks);
         assert!(cfg.policy.allow_http);
+        assert!(!cfg.policy.allow_local_http);
+        assert_eq!(cfg.tls.certificate_path, "/etc/ssl/certs/custom.pem");
+        assert_eq!(
+            cfg.resolve_certificate_path(),
+            Some("/etc/ssl/certs/custom.pem".into())
+        );
+    }
+
+    #[test]
+    fn default_toml_parses_with_local_http_enabled() {
+        let cfg = AppConfig::load_file(Path::new("config/default.toml")).unwrap();
+        assert!(cfg.policy.block_private_networks);
+        assert!(!cfg.policy.allow_http);
+        assert!(cfg.policy.allow_local_http);
+        assert!(cfg.tls.certificate_path.is_empty());
+        assert_eq!(cfg.resolve_certificate_path(), None);
+    }
+
+    #[test]
+    fn parse_bool_flag_accepts_common_values() {
+        for v in ["1", "true", "TRUE", "yes", " on "] {
+            assert_eq!(parse_bool_flag(v), Some(true), "expected true for {v:?}");
+        }
+        for v in ["0", "false", "FALSE", "no", " off "] {
+            assert_eq!(parse_bool_flag(v), Some(false), "expected false for {v:?}");
+        }
+        assert_eq!(parse_bool_flag(""), None);
+        assert_eq!(parse_bool_flag("maybe"), None);
     }
 
     #[test]
@@ -369,6 +455,7 @@ kind = "servo"
         let policy = cfg.to_policy_config();
         assert!(policy.block_private_networks);
         assert!(!policy.allow_http);
+        assert!(policy.allow_local_http);
         assert_eq!(policy.max_sessions, 1);
     }
 

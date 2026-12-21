@@ -3,14 +3,14 @@
 # Usage:
 #   ./scripts/download-ci-build.sh              # auto-detect OS
 #   ./scripts/download-ci-build.sh windows      # force platform: linux|windows|macos
-#   INSTALL_DIR=~/.local/kovax-mcp ./scripts/download-ci-build.sh
+#   INSTALL_DIR=~/.local/servo-mcp ./scripts/download-ci-build.sh
 #
 # Requires: gh (authenticated), jq
 set -euo pipefail
 
 REPO="${REPO:-MrKamura/kovax-browser-mcp}"
 WORKFLOW="${WORKFLOW:-artifacts.yml}"
-INSTALL_DIR="${INSTALL_DIR:-$HOME/.local/kovax-mcp}"
+INSTALL_DIR="${INSTALL_DIR:-$HOME/.local/servo-mcp}"
 PLATFORM="${1:-}"
 
 if [[ -z "$PLATFORM" ]]; then
@@ -26,9 +26,9 @@ if [[ -z "$PLATFORM" ]]; then
 fi
 
 case "$PLATFORM" in
-  linux) ARTIFACT="kovax-mcp-linux-x86_64"; BIN_NAME="kovax-mcp-linux-x86_64"; LOCAL_BIN="kovax-mcp" ;;
-  windows) ARTIFACT="kovax-mcp-windows-x86_64"; BIN_NAME="kovax-mcp-windows-x86_64.exe"; LOCAL_BIN="kovax-mcp.exe" ;;
-  macos) ARTIFACT="kovax-mcp-macos-aarch64"; BIN_NAME="kovax-mcp-macos-aarch64"; LOCAL_BIN="kovax-mcp" ;;
+  linux) ARTIFACT="servo-mcp-linux-x86_64"; BIN_NAME="servo-mcp-linux-x86_64"; LOCAL_BIN="servo-mcp" ;;
+  windows) ARTIFACT="servo-mcp-windows-x86_64"; BIN_NAME="servo-mcp-windows-x86_64.exe"; LOCAL_BIN="servo-mcp.exe" ;;
+  macos) ARTIFACT="servo-mcp-macos-aarch64"; BIN_NAME="servo-mcp-macos-aarch64"; LOCAL_BIN="servo-mcp" ;;
   *)
     echo "Unknown platform: $PLATFORM (use linux|windows|macos)" >&2
     exit 1
@@ -51,7 +51,7 @@ gh run download "$RUN_ID" --repo "$REPO" -n "$ARTIFACT" -D "$TMP"
 
 mkdir -p "$INSTALL_DIR"
 # Unpack may be flat or nested; copy everything next to the binary.
-find "$TMP" -type f \( -name "$BIN_NAME" -o -name '*.dll' -o -name '*.sha256' -o -name 'kovax-mcp*' \) -print0 |
+find "$TMP" -type f \( -name "$BIN_NAME" -o -name '*.dll' -o -name '*.sha256' -o -name 'servo-mcp*' \) -print0 |
   while IFS= read -r -d '' f; do
     cp -f "$f" "$INSTALL_DIR/"
   done

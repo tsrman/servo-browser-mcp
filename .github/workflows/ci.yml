@@ -74,16 +74,16 @@ jobs:
         run: cargo test --verbose
 
       - name: HTTP smoke (Servo)
-        run: python3 scripts/http_smoke.py --binary target/debug/kovax-mcp
+        run: python3 scripts/http_smoke.py --binary target/debug/servo-mcp
 
       - name: Build release artifact
         run: cargo build --release --verbose
 
-      - name: Upload kovax-mcp (Linux x86_64)
+      - name: Upload servo-mcp (Linux x86_64)
         uses: actions/upload-artifact@v5
         with:
-          name: kovax-mcp-linux-x86_64
-          path: target/release/kovax-mcp
+          name: servo-mcp-linux-x86_64
+          path: target/release/servo-mcp
           if-no-files-found: error
           retention-days: 14
 
