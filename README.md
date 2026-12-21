@@ -41,6 +41,37 @@ On Windows the command is `servo-mcp.exe`, and `libEGL.dll` plus `libGLESv2.dll`
 
 The commands cover Linux x86_64, macOS Apple silicon, and Windows x86_64. The printed JSON is the `mcpServers` block for Cursor and Claude Desktop. Linux on ARM, Intel Macs, and Windows on ARM have no published binary. Zed does not read `mcpServers`. Which command to run, and how other clients use the same binary: [`docs/running.md`](docs/running.md).
 
+### Hermes Agent
+
+Add `servo-mcp` under `mcp_servers` in `~/.hermes/config.yaml`:
+
+**Local stdio:**
+
+```yaml
+mcp_servers:
+  servo-mcp:
+    command: "/home/YOU/.local/servo-mcp/servo-mcp"
+    env:
+      KOVAX_BACKEND: "servo"
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      RUST_LOG: "info"
+    timeout: 120
+    connect_timeout: 60
+```
+
+**Local / remote HTTP transport** (when running `KOVAX_TRANSPORT=http KOVAX_PORT=3000 servo-mcp`):
+
+```yaml
+mcp_servers:
+  servo-mcp:
+    url: "http://127.0.0.1:3000/mcp"
+    # headers:
+    #   Authorization: "Bearer <KOVAX_HTTP_TOKEN>"
+    timeout: 120
+```
+
+Hermes strips outer shell environment variables from stdio subprocesses, so put any `KOVAX_*` overrides (such as `KOVAX_CONFIG`, `KOVAX_CERTIFICATE_PATH`) or `SSL_CERT_FILE` under `env:`. After editing `config.yaml`, run `hermes mcp list` or use `/reload-mcp` inside an active session (or restart Hermes).
+
 ## Status
 
 | Layer | State |

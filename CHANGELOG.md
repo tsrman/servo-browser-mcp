@@ -7,9 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-12-21
+
 ### Changed
 
-- The GitHub repository is `MrKamura/kovax-browser-mcp`. The binary name stays `kovax-mcp`.
+- Renamed the binary from `kovax-mcp` to `servo-mcp`.
+- Allowed `http://` (and `https://`) for loopback and private LAN addresses (`localhost`, `*.localhost`, `*.local`, `127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`) by default (`allow_local_http = true`), while keeping public hosts HTTPS-only (`allow_http = false`) and link-local/metadata/reserved ranges (`169.254.0.0/16`, `fe80::/10`, `0.0.0.0/8`, `::`, `255.255.255.255`, `100.64.0.0/10`) blocked (`block_private_networks = true`).
+- Configured Servo TLS to explicitly verify against the system-installed root CA store (`network_use_webpki_roots = false`).
+- Releases now ship a fully static Linux `x86_64` musl binary (`servo-mcp-1.1.4-linux-x86_64-musl`), smoke-tested on Ubuntu 20.04.
+
+### Added
+
+- Policy environment overrides: `KOVAX_ALLOW_LOCAL_HTTP`, `KOVAX_ALLOW_HTTP`, `KOVAX_BLOCK_PRIVATE_NETWORKS`.
+- Optional extra PEM CA bundle config: `[tls] certificate_path` / `KOVAX_CERTIFICATE_PATH`.
+- `Dockerfile.musl` and `scripts/rustc-host-dynamic.sh` for fully static Alpine 3.23 / musl builds.
+- Hermes Agent MCP setup instructions in `README.md` and Ubuntu Server 20.04 runtime requirements in `docs/deployment.md`.
 
 ## [1.1.3] - 2026-12-17
 

@@ -1,4 +1,0 @@
-[target.x86_64-unknown-linux-musl]
-# Servo dynamically links Mesa (EGL/GL), X11, DBus, and GStreamer on musl/Alpine.
-# Rust's default +crt-static prevents dlopen() of Mesa DRI and GStreamer plugins.
-rustflags = ["-C", "target-feature=-crt-static"]

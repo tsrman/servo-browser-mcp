@@ -76,6 +76,17 @@ token=$(openssl rand -hex 32)
 KOVAX_HTTP_TOKEN=$token docker compose up --build
 ```
 
+### Ubuntu Server 20.04 runtime packages
+
+The release binary (`servo-mcp-*-linux-x86_64-musl`) is fully statically linked with musl and has no shared library dependencies. Install only root CA certificates and basic fontconfig/fonts:
+
+```bash
+sudo apt-get update && sudo apt-get install -y --no-install-recommends \
+  ca-certificates fontconfig fonts-dejavu-core
+```
+
+For custom/corporate CAs, copy the `.crt` file into `/usr/local/share/ca-certificates/` and run `sudo update-ca-certificates`.
+
 ### TLS root certificates
 
 Servo is configured with `network_use_webpki_roots = false` so TLS always validates against the system-installed root CA store (`rustls-platform-verifier` / `rustls-native-certs`). On Linux and Alpine, ensure the `ca-certificates` package is installed. `SSL_CERT_FILE` / `SSL_CERT_DIR` are respected automatically; to load an additional PEM CA bundle alongside system roots, set `KOVAX_CERTIFICATE_PATH` (or `[tls] certificate_path` in the config TOML).

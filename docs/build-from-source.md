@@ -25,9 +25,9 @@ sudo apt-get install -y --no-install-recommends \
   libgstreamer-plugins-base1.0-dev libgstreamer-plugins-good1.0-dev
 ```
 
-### Linux (musl / Alpine 3.23)
+### Linux (static musl / Alpine 3.23)
 
-Servo dynamically links Mesa (EGL/GL), X11, DBus, and GStreamer plugins on Alpine/musl, so `.cargo/config.toml` sets `-C target-feature=-crt-static` for `x86_64-unknown-linux-musl`.
+Releases build a fully static `x86_64-unknown-linux-musl` binary using Alpine `*-static` libraries and `PKG_CONFIG_ALL_STATIC=1`. `scripts/rustc-host-dynamic.sh` is used as `RUSTC_WRAPPER` so host build scripts (`bindgen`) still link dynamically against musl and can `dlopen` `libclang.so`, while the target binary links 100% statically.
 
 Build using [`Dockerfile.musl`](../Dockerfile.musl):
 
@@ -45,17 +45,20 @@ apk add --no-cache \
   dbus-dev eudev-dev fontconfig-dev freetype-dev glib-dev harfbuzz-dev \
   libffi-dev libunwind-dev libx11-dev libxcb-dev libxkbcommon-dev libxmu-dev \
   linux-headers mesa-dev vulkan-loader-dev xz-dev zlib-dev \
+  brotli-static bzip2-static expat-static fontconfig-static freetype-static \
+  libpng-static zlib-static \
   gstreamer-dev gst-plugins-base-dev gst-plugins-good
 export LIBCLANG_PATH=/usr/lib/llvm20/lib
 export PATH="/usr/lib/llvm20/bin:$PATH"
-# Omit --target on Alpine so RUSTFLAGS also applies to host build scripts
-# (bindgen needs -crt-static to dlopen libclang.so).
-RUSTFLAGS="-C target-feature=-crt-static" cargo build --release
+export PKG_CONFIG_ALL_STATIC=1
+export RUSTC_WRAPPER="$PWD/scripts/rustc-host-dynamic.sh"
+export RUSTFLAGS="-C target-feature=+crt-static -C link-self-contained=no -C relocation-model=static -C link-arg=-static"
+cargo build --release --target x86_64-unknown-linux-musl
 ```
 
-Output binary: `target/release/servo-mcp`.
+Output binary: `target/x86_64-unknown-linux-musl/release/servo-mcp`.
 
-CI (`artifacts.yml` and `release.yml`) publishes `servo-mcp-*-linux-x86_64-musl`.
+CI (`artifacts.yml` and `release.yml`) publishes `servo-mcp-*-linux-x86_64-musl` (no `.so` dependencies).
 
 ### Windows (MSVC)
 

@@ -1,4 +1,4 @@
-# Stage 1: Build (Linux x86_64 musl / Alpine 3.23 + Servo)
+# Stage 1: Build (Linux x86_64 fully static musl / Alpine 3.23 + Servo)
 FROM rust:1-alpine3.23 AS builder
 WORKDIR /app
 
@@ -9,33 +9,37 @@ RUN apk add --no-cache \
     dbus-dev eudev-dev fontconfig-dev freetype-dev glib-dev harfbuzz-dev \
     libffi-dev libunwind-dev libx11-dev libxcb-dev libxkbcommon-dev libxmu-dev \
     linux-headers mesa-dev vulkan-loader-dev xz-dev zlib-dev \
+    brotli-static bzip2-static expat-static fontconfig-static freetype-static \
+    libpng-static zlib-static \
     gstreamer-dev gst-plugins-base-dev gst-plugins-good
+
+COPY scripts/rustc-host-dynamic.sh /usr/local/bin/rustc-host-dynamic.sh
+RUN chmod +x /usr/local/bin/rustc-host-dynamic.sh
 
 ENV LIBCLANG_PATH=/usr/lib/llvm20/lib
 ENV PATH="/usr/lib/llvm20/bin:${PATH}"
-# Dynamic musl linking allows dlopen() of Mesa DRI and GStreamer plugins.
-ENV RUSTFLAGS="-C target-feature=-crt-static"
+ENV PKG_CONFIG_ALL_STATIC=1
+ENV RUSTC_WRAPPER=/usr/local/bin/rustc-host-dynamic.sh
+# Host build scripts (bindgen) use -crt-static via RUSTC_WRAPPER so they can
+# dlopen libclang.so; the target binary links 100% statically with musl.
+ENV RUSTFLAGS="-C target-feature=+crt-static -C link-self-contained=no -C relocation-model=static -C link-arg=-static"
 
-COPY .cargo/ .cargo/
 COPY Cargo.toml Cargo.lock ./
 RUN mkdir src && echo "fn main() {}" > src/main.rs \
-    && cargo build --release \
+    && cargo build --release --target x86_64-unknown-linux-musl \
     && rm -rf src
 COPY src/ src/
 COPY config/ config/
 COPY examples/ examples/
-RUN touch src/main.rs && cargo build --release
+RUN touch src/main.rs \
+    && cargo build --release --target x86_64-unknown-linux-musl \
+    && ! ldd target/x86_64-unknown-linux-musl/release/servo-mcp 2>&1 | grep -q '=>'
 
-# Stage 2: Runtime (Alpine / musl + system root CA certificates)
+# Stage 2: Runtime (minimal Alpine + system root CA certificates + fonts)
 FROM alpine:3.23
-RUN apk add --no-cache \
-    ca-certificates \
-    dbus-libs fontconfig freetype glib \
-    gstreamer gst-plugins-base gst-plugins-good \
-    libgcc libstdc++ libx11 libxcb libxkbcommon \
-    mesa-egl mesa-gl mesa-gles
+RUN apk add --no-cache ca-certificates fontconfig ttf-dejavu
 
-COPY --from=builder /app/target/release/servo-mcp /usr/local/bin/servo-mcp
+COPY --from=builder /app/target/x86_64-unknown-linux-musl/release/servo-mcp /usr/local/bin/servo-mcp
 
 ENV KOVAX_BACKEND=servo \
     KOVAX_TRANSPORT=http \
