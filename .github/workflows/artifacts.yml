@@ -75,15 +75,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Cache cargo (musl)
-        uses: actions/cache@v5
+      - name: Restore cargo cache (musl)
+        uses: actions/cache/restore@v5
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-alpine323-musl-servo-artifact-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-alpine323-musl-servo-artifact-${{ hashFiles('**/Cargo.lock') }}-${{ github.run_id }}
           restore-keys: |
+            ${{ runner.os }}-alpine323-musl-servo-artifact-${{ hashFiles('**/Cargo.lock') }}-
             ${{ runner.os }}-alpine323-musl-servo-artifact-
 
       - name: Build release (Alpine 3.23 / musl)
@@ -107,15 +108,27 @@ jobs:
                 libffi-dev libunwind-dev libx11-dev libxcb-dev libxkbcommon-dev libxmu-dev \
                 linux-headers mesa-dev vulkan-loader-dev xz-dev zlib-dev \
                 gstreamer-dev gst-plugins-base-dev gst-plugins-good
+              rustc -vV | grep -q "host: x86_64-unknown-linux-musl"
               export LIBCLANG_PATH=/usr/lib/llvm20/lib
               export PATH="/usr/lib/llvm20/bin:$PATH"
               export RUSTFLAGS="-C target-feature=-crt-static"
-              cargo build --release --target x86_64-unknown-linux-musl
-              cp target/x86_64-unknown-linux-musl/release/servo-mcp "dist/${BIN_NAME}-linux-x86_64-musl"
+              cargo build --release
+              cp target/release/servo-mcp "dist/${BIN_NAME}-linux-x86_64-musl"
               chmod +x "dist/${BIN_NAME}-linux-x86_64-musl"
-              ldd "dist/${BIN_NAME}-linux-x86_64-musl"
+              ldd "dist/${BIN_NAME}-linux-x86_64-musl" | tee /dev/stderr | grep -q musl
             '
           (cd dist && sha256sum "${BIN_NAME}-linux-x86_64-musl" > "${BIN_NAME}-linux-x86_64-musl.sha256")
+
+      - name: Save cargo cache (musl)
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-alpine323-musl-servo-artifact-${{ hashFiles('**/Cargo.lock') }}-${{ github.run_id }}
 
       - uses: actions/upload-artifact@v5
         with:

@@ -48,10 +48,12 @@ apk add --no-cache \
   gstreamer-dev gst-plugins-base-dev gst-plugins-good
 export LIBCLANG_PATH=/usr/lib/llvm20/lib
 export PATH="/usr/lib/llvm20/bin:$PATH"
-cargo build --release --target x86_64-unknown-linux-musl
+# Omit --target on Alpine so RUSTFLAGS also applies to host build scripts
+# (bindgen needs -crt-static to dlopen libclang.so).
+RUSTFLAGS="-C target-feature=-crt-static" cargo build --release
 ```
 
-Output binary: `target/x86_64-unknown-linux-musl/release/servo-mcp`.
+Output binary: `target/release/servo-mcp`.
 
 CI (`artifacts.yml` and `release.yml`) publishes `servo-mcp-*-linux-x86_64-musl`.
 

@@ -19,12 +19,12 @@ ENV RUSTFLAGS="-C target-feature=-crt-static"
 COPY .cargo/ .cargo/
 COPY Cargo.toml Cargo.lock ./
 RUN mkdir src && echo "fn main() {}" > src/main.rs \
-    && cargo build --release --target x86_64-unknown-linux-musl \
+    && cargo build --release \
     && rm -rf src
 COPY src/ src/
 COPY config/ config/
 COPY examples/ examples/
-RUN touch src/main.rs && cargo build --release --target x86_64-unknown-linux-musl
+RUN touch src/main.rs && cargo build --release
 
 # Stage 2: Runtime (Alpine / musl + system root CA certificates)
 FROM alpine:3.23
@@ -35,7 +35,7 @@ RUN apk add --no-cache \
     libgcc libstdc++ libx11 libxcb libxkbcommon \
     mesa-egl mesa-gl mesa-gles
 
-COPY --from=builder /app/target/x86_64-unknown-linux-musl/release/servo-mcp /usr/local/bin/servo-mcp
+COPY --from=builder /app/target/release/servo-mcp /usr/local/bin/servo-mcp
 
 ENV KOVAX_BACKEND=servo \
     KOVAX_TRANSPORT=http \
