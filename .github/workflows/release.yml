@@ -67,12 +67,14 @@ jobs:
             -v "$HOME/.cargo/git:/usr/local/cargo/git" \
             -w /work \
             rust:1-alpine3.23 sh -eu -c '
+              trap "chown -R \"$HOST_UID:$HOST_GID\" target dist /usr/local/cargo/registry /usr/local/cargo/git" EXIT
               apk add --no-cache \
-                build-base ca-certificates cmake curl git gperf m4 pkgconf python3 \
+                bash build-base ca-certificates cmake coreutils curl diffutils findutils \
+                gawk git gperf grep gzip m4 ninja patch perl pkgconf python3 sed tar which \
                 clang20 clang20-dev clang20-libclang llvm20-dev \
                 dbus-dev eudev-dev fontconfig-dev freetype-dev glib-dev harfbuzz-dev \
-                libunwind-dev libx11-dev libxcb-dev libxkbcommon-dev libxmu-dev \
-                mesa-dev vulkan-loader-dev xz-dev \
+                libffi-dev libunwind-dev libx11-dev libxcb-dev libxkbcommon-dev libxmu-dev \
+                linux-headers mesa-dev vulkan-loader-dev xz-dev zlib-dev \
                 gstreamer-dev gst-plugins-base-dev gst-plugins-good
               export LIBCLANG_PATH=/usr/lib/llvm20/lib
               export PATH="/usr/lib/llvm20/bin:$PATH"
@@ -81,7 +83,6 @@ jobs:
               cp target/x86_64-unknown-linux-musl/release/servo-mcp "dist/${BIN_NAME}-${VER}-linux-x86_64-musl"
               chmod +x "dist/${BIN_NAME}-${VER}-linux-x86_64-musl"
               ldd "dist/${BIN_NAME}-${VER}-linux-x86_64-musl"
-              chown -R "$HOST_UID:$HOST_GID" target dist /usr/local/cargo/registry /usr/local/cargo/git
             '
           (cd dist && sha256sum "${BIN_NAME}-${ver}-linux-x86_64-musl" > "${BIN_NAME}-${ver}-linux-x86_64-musl.sha256")
 

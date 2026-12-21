@@ -39,11 +39,12 @@ Or inside an Alpine 3.23 container:
 
 ```bash
 apk add --no-cache \
-  build-base ca-certificates cmake curl git gperf m4 pkgconf python3 \
+  bash build-base ca-certificates cmake coreutils curl diffutils findutils \
+  gawk git gperf grep gzip m4 ninja patch perl pkgconf python3 sed tar which \
   clang20 clang20-dev clang20-libclang llvm20-dev \
   dbus-dev eudev-dev fontconfig-dev freetype-dev glib-dev harfbuzz-dev \
-  libunwind-dev libx11-dev libxcb-dev libxkbcommon-dev libxmu-dev \
-  mesa-dev vulkan-loader-dev xz-dev \
+  libffi-dev libunwind-dev libx11-dev libxcb-dev libxkbcommon-dev libxmu-dev \
+  linux-headers mesa-dev vulkan-loader-dev xz-dev zlib-dev \
   gstreamer-dev gst-plugins-base-dev gst-plugins-good
 export LIBCLANG_PATH=/usr/lib/llvm20/lib
 export PATH="/usr/lib/llvm20/bin:$PATH"
